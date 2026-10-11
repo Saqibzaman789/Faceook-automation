@@ -1,0 +1,12 @@
+requests>=2.32
+python-dotenv>=1.0
+pyyaml>=6.0
+pydantic>=2.7
+Pillow>=10.3
+tenacity>=8.3
+pytest>=8.0
+
+# LLM providers (install only the one you use)
+google-genai>=1.0
+openai>=1.40
+anthropic>=0.40

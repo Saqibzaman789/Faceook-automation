@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Fluent Path auto-post -- easy shortcut.
+#
+# Just run:            ./fb                 (interactive menu)
+# Or use a command:    ./fb <command>
+#
+#   ./fb post          generate + show preview + publish now (asks approval)
+#   ./fb fast          generate + publish now (no approval prompt)
+#   ./fb schedule      generate + schedule next 7 days on Facebook (legacy, 1/day)
+#   ./fb smart         schedule today/tomorrow's posts at best times (7/day)
+#   ./fb refresh       replace upcoming scheduled posts with fresh unique ones
+#   ./fb dry           generate only, show the post, publish nothing
+#   ./fb generate      generate a draft and save it (no posting)
+#   ./fb list          show the last 20 posts and their status
+#   ./fb token         check that the Facebook Page token still works
+#   ./fb test          create one unpublished test post (admins only)
+#   ./fb new-site NAME create a folder to connect another Facebook Page
+#   ./fb sites         schedule posts for every connected page
+#   ./fb help          show this list
+set -uo pipefail
+cd "$(dirname "$0")"
+
+PY=".venv/bin/python"
+[ -x "$PY" ] || PY="python3"
+
+run() {
+  # Extra args ($@) are passed through, e.g. `./fb smart --site page2`.
+  case "$1" in
+    post)     shift; "$PY" main.py run "$@" ;;
+    fast)     shift; "$PY" main.py run --yes --no-open "$@" ;;
+    schedule) shift; "$PY" main.py schedule-week "$@" ;;
+    smart)    shift; "$PY" main.py schedule-days --days 1 "$@" ;;
+    refresh)  shift; "$PY" main.py refresh --days 7 "$@" ;;
+    dry)      shift; "$PY" main.py run --dry-run "$@" ;;
+    generate) shift; "$PY" main.py generate "$@" ;;
+    list)     shift; "$PY" main.py list "$@" ;;
+    token)    shift; "$PY" main.py check-token "$@" ;;
+    test)     shift; "$PY" main.py run --test-unpublished --yes --no-open "$@" ;;
+    new-site) shift; ./scripts/new_site.sh "$@"; return $? ;;
+    sites)    ./scripts/post_all.sh; return $? ;;
+    *)        echo "Unknown command: $1"; return 1 ;;
+  esac
+}
+
+show_help() { awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; }
+pause() { printf '\nPress Enter to continue...'; read -r _ || true; }
+
+menu() {
+  while true; do
+    cat <<'EOF'
+
+==============================
+   Fluent Path -- Auto Post
+==============================
+  1) Post now        (preview + approve)
+  2) Fast post       (no approval)
+  3) Smart schedule  (7 posts/day, best times)
+  4) Refresh         (rebuild upcoming posts, fresh)
+  5) Dry run         (preview only)
+  6) Generate draft  (save, no post)
+  7) List posts
+  8) Check token
+  9) Unpublished test
+  10) Connect a new Page (new-site)
+  0) Quit
+EOF
+    printf '\nChoice: '
+    read -r choice || exit 0
+    case "$choice" in
+      1) run post; pause ;;
+      2) run fast; pause ;;
+      3) run smart; pause ;;
+      4) run refresh; pause ;;
+      5) run dry; pause ;;
+      6) run generate; pause ;;
+      7) run list; pause ;;
+      8) run token; pause ;;
+      9) run test; pause ;;
+      10) printf 'New page name (e.g. fluentpath2): '; read -r n2; [ -z "$n2" ] || run "new-site" "$n2"; pause ;;
+      0|q|quit|"") exit 0 ;;
+      *) echo "Invalid choice." ;;
+    esac
+  done
+}
+
+cmd="${1:-}"
+
+if [ -z "$cmd" ]; then
+  if [ -t 0 ]; then menu; else show_help; fi
+else
+  case "$cmd" in
+    help|-h|--help) show_help ;;
+    *) run "$cmd"; exit $? ;;
+  esac
+fi

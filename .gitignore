@@ -1,0 +1,26 @@
+# Secrets
+.env
+
+# Virtualenv
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Runtime data
+output/
+data/*.db
+logs/
+manual_images/*
+!manual_images/.gitkeep
+
+# OS
+.DS_Store
+
+# Assets (large / local-only)
+assets/fonts/*
+!assets/fonts/.gitkeep

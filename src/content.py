@@ -1,0 +1,468 @@
+"""Prompt construction, JSON schema validation, dedupe retries, caption assembly.
+
+The prompt is built from config.yaml so richer configs (weekly_plan, formats,
+series, hook/caption rules, image rules) steer the model, while minimal configs
+keep working through sensible defaults.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+
+from pydantic import BaseModel, Field, field_validator
+
+from . import db
+from .config import Config
+from .llm.base import LLMProvider, get_llm
+from .logger import get_logger
+from .topics import is_duplicate, most_similar
+
+log = get_logger("content")
+
+# Fallback bounds (used when caption_rules.length_words is absent).
+IMAGE_PROMPT_WORDS = (28, 140)
+CAPTION_WORDS = (40, 240)
+OVERLAY_TEXT_MAX_WORDS = 10
+
+
+class ContentError(Exception):
+    pass
+
+
+class PostContent(BaseModel):
+    topic: str = Field(min_length=3, max_length=120)
+    pillar: str
+    image_prompt: str
+    title: str = Field(max_length=70)
+    hook: str = Field(max_length=120)
+    caption: str
+    hashtags: list[str]
+    cta: str
+    alt_text: str = Field(max_length=125)
+    # v2 optional fields
+    overlay_text: str = ""
+    practice_prompt: str = ""
+    series: str = ""
+    format: str = ""
+
+    @field_validator("title", "hook", "alt_text", "topic", "overlay_text",
+                     "practice_prompt", "series", "format", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("image_prompt")
+    @classmethod
+    def _image_prompt(cls, v: str) -> str:
+        n = len(v.split())
+        lo, hi = IMAGE_PROMPT_WORDS
+        if not (lo <= n <= hi):
+            raise ValueError(f"image_prompt must be {lo}-{hi} words (got {n})")
+        return v
+
+    @field_validator("caption")
+    @classmethod
+    def _caption(cls, v: str) -> str:
+        n = len(v.split())
+        lo, hi = CAPTION_WORDS
+        if not (lo <= n <= hi):
+            raise ValueError(f"caption must be {lo}-{hi} words (got {n})")
+        return v
+
+    @field_validator("hashtags", mode="before")
+    @classmethod
+    def _hashtags(cls, v):
+        if isinstance(v, str):
+            v = re.split(r"[\s,]+", v)
+        out: list[str] = []
+        for tag in v or []:
+            tag = str(tag).strip()
+            if not tag:
+                continue
+            if not tag.startswith("#"):
+                tag = "#" + tag.lstrip("#")
+            tag = "#" + re.sub(r"[^0-9A-Za-z_\u00c0-\uffff]", "", tag[1:])
+            if len(tag) > 1 and tag.lower() not in [t.lower() for t in out]:
+                out.append(tag)
+        if not out:
+            raise ValueError("hashtags is empty")
+        return out
+
+
+@dataclass
+class FbPost:
+    message: str
+    first_comment: str | None = None
+
+
+SCHEMA_HINT = """{
+  "topic": "string, short",
+  "pillar": "string, one of the pillars",
+  "series": "string, the series name for today's pillar (may be empty)",
+  "format": "string, today's format name (may be empty)",
+  "image_prompt": "string, 40-120 words, English, ends with: no text, no watermark, no logo",
+  "title": "string, max 70 chars",
+  "overlay_text": "string, the key phrase to learn, max 10 words (short, scannable)",
+  "hook": "string, first line, max 120 chars, makes people stop scrolling",
+  "caption": "string, includes the hook as first line, ends with a CTA",
+  "hashtags": ["#tag1", "#tag2"],
+  "cta": "string",
+  "practice_prompt": "string, a short question or the quiz answer for the first comment",
+  "alt_text": "string, max 125 chars, describes the image"
+}"""
+
+
+def _hook_max_words(cfg: Config) -> int | None:
+    for rule in cfg.hook_rules or []:
+        m = re.search(r"(\d+)\s*words", str(rule), re.I)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _finalize_hashtags(tags: list[str], cfg: Config) -> list[str]:
+    """Merge fixed_hashtags + model tags, dedupe, and cap at hashtags_count."""
+    out: list[str] = []
+
+    def add(tag: str) -> None:
+        tag = str(tag).strip()
+        if not tag:
+            return
+        if not tag.startswith("#"):
+            tag = "#" + tag.lstrip("#")
+        tag = "#" + re.sub(r"[^0-9A-Za-z_\u00c0-\uffff]", "", tag[1:])
+        if len(tag) > 1 and tag.lower() not in [t.lower() for t in out]:
+            out.append(tag)
+
+    for t in cfg.fixed_hashtags or []:
+        add(t)
+    if cfg.hashtags_count > 0 and len(out) >= cfg.hashtags_count:
+        return out[: cfg.hashtags_count]
+    for t in tags or []:
+        add(t)
+        if cfg.hashtags_count and len(out) >= cfg.hashtags_count:
+            break
+    return out
+
+
+def build_system_prompt(
+    cfg: Config,
+    recent_topics: list[str],
+    pillar: str,
+    series: str = "",
+    format_name: str | None = None,
+    structure: str = "",
+    recent_titles: list[str] | None = None,
+    recent_captions: list[str] | None = None,
+    angle: str = "",
+) -> str:
+    lines: list[str] = ["You are the social media content writer for a Facebook Page."]
+    if cfg.page_name:
+        lines.append(f"Page: {cfg.page_name}")
+    if cfg.tagline:
+        lines.append(f"Tagline: {cfg.tagline}")
+    lines.append(f"Niche: {cfg.niche}")
+    lines.append(f"Audience: {cfg.audience}")
+    if cfg.level:
+        lines.append(f"English level: {cfg.level}")
+    lines.append(f"Language of caption: {cfg.language}")
+    if cfg.tone:
+        lines.append(f"Tone: {cfg.tone}")
+    avoid = ", ".join(cfg.avoid_topics) if cfg.avoid_topics else "nothing specific"
+    lines.append(f"Avoid these topics: {avoid}")
+    lines.append("")
+    lines.append(f"Produce ONE post for today. Pillar: {pillar}.")
+    if series:
+        lines.append(f"Series name (use it in the title when natural): {series}")
+    if format_name:
+        lines.append(f"Format: {format_name}")
+    if structure:
+        lines.append(f"Format structure: {structure}")
+    if angle:
+        lines.append(f"Required angle for this post (follow it exactly): {angle}")
+        lines.append(
+            "Do NOT fall back to a generic '3 common mistakes' list; "
+            "the angle above decides the content."
+        )
+    if cfg.roman_urdu_hint and cfg.language.lower() in {"mixed", "roman_urdu"}:
+        lines.append("Add exactly ONE short Roman Urdu meaning line (no more).")
+    lines.append("")
+    lines.append(
+        "Recent topics (do NOT repeat or paraphrase): "
+        + (", ".join(recent_topics) if recent_topics else "(none yet)")
+    )
+    if recent_titles:
+        lines.append(
+            "Recent card TITLES (write a completely different one): "
+            + "; ".join(t for t in recent_titles[:12])
+        )
+    if recent_captions:
+        lines.append(
+            "Recent captions (do NOT reuse their wording, examples or opening line): "
+            + "; ".join(c[:80] for c in recent_captions[:8])
+        )
+    lines.append("")
+    lines.append("Return ONLY valid JSON matching this schema, no markdown fences, no extra text:")
+    lines.append(SCHEMA_HINT)
+    lines.append("")
+
+    rules: list[str] = ["Rules:"]
+    rules.append(
+        "- image_prompt must always be in English, visual and concrete "
+        f"(subject, setting, lighting, mood, composition, style: {cfg.image_style}). "
+        "It must NOT ask for any text/letters in the image."
+    )
+    for r in cfg.image_rules or []:
+        rules.append(f"- {r}")
+    if cfg.hook_patterns:
+        rules.append("- Hook ideas (pick one style, adapt it): " + " | ".join(cfg.hook_patterns))
+    for r in cfg.hook_rules or []:
+        rules.append(f"- Hook: {r}")
+    if cfg.caption_rules:
+        if cfg.caption_rules.get("structure"):
+            rules.append(f"- Caption structure: {cfg.caption_rules['structure']}")
+        if cfg.caption_rules.get("use_emojis"):
+            rules.append(f"- Emojis: {cfg.caption_rules['use_emojis']}")
+    banned = cfg.banned_phrases()
+    if banned:
+        rules.append("- Never use these engagement-bait phrases: " + ", ".join(f'"{b}"' for b in banned))
+    fixed = cfg.fixed_hashtags or []
+    rules.append(
+        f"- hashtags: exactly {cfg.hashtags_count} total"
+        + (f" (must include {', '.join(fixed)})" if fixed else "")
+        + (f". Style: {cfg.hashtag_style}" if cfg.hashtag_style else "")
+    )
+    rules.append("- hook is one punchy line; caption starts with the hook and ends with the CTA.")
+    rules.append("- overlay_text is a short scannable phrase (max 10 words) for the image.")
+    rules.append(
+        "- practice_prompt is a short question for the first comment "
+        "(for quiz format, put the correct answer here, not in the caption)."
+    )
+    rules.append(
+        "- TITLE RULE: the card title must be UNIQUE for this exact post and specific, "
+        "professional and memorable. NEVER write generic titles like '3 Common English "
+        "Mistakes', 'Week Recap' or 'Tip of the day'. Make the title match today's specific "
+        "lesson (e.g. a distinctive phrase, a single error being fixed, or a fresh angle)."
+    )
+    rules.append(
+        "- FRESHNESS RULE: every post needs brand-new example sentences and wording. "
+        "If a mistake/phrase was used recently, pick a different one. Do not reuse the "
+        "same 3 examples or the same opening line as any recent caption."
+    )
+    rules.append("")
+
+    rules.append(
+        "- No false claims, no medical/financial promises, no copyrighted quotes or lyrics, "
+        "no real celebrity names."
+    )
+    rules.extend(f"- {r}" for r in (cfg.quality.get("rules") or []))
+    lines.extend(rules)
+    return "\n".join(lines)
+
+
+def build_user_prompt(pillar: str, format_name: str | None = None) -> str:
+    if format_name:
+        return f"Write today's post. Pillar: {pillar}. Format: {format_name}. Return only the JSON object."
+    return f"Write today's post for the pillar: {pillar}. Return only the JSON object."
+
+
+def _extract_json(raw: str) -> dict:
+    """Robustly pull a JSON object out of an LLM reply (handles ``` fences)."""
+    text = (raw or "").strip()
+    text = re.sub(r"^```(?:json)?", "", text).strip()
+    text = re.sub(r"```$", "", text).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return json.loads(text[start : end + 1])
+    raise ContentError(f"Could not parse JSON from model output: {text[:200]}")
+
+
+def _validate(content: PostContent, cfg: Config) -> None:
+    """Config-aware checks that pydantic alone can't do."""
+    lo, hi = cfg.caption_word_range()
+    n = len(content.caption.split())
+    if not (lo <= n <= hi):
+        raise ContentError(f"caption must be {lo}-{hi} words (got {n})")
+
+    hook_max = _hook_max_words(cfg)
+    if hook_max and len(content.hook.split()) > hook_max:
+        raise ContentError(f"hook must be <= {hook_max} words (got {len(content.hook.split())})")
+
+    if content.overlay_text and len(content.overlay_text.split()) > OVERLAY_TEXT_MAX_WORDS:
+        raise ContentError("overlay_text must be <= 10 words")
+
+    if not content.title.strip():
+        raise ContentError("title is empty")
+
+    text = f"{content.hook}\n{content.caption}".lower()
+    for phrase in cfg.banned_phrases():
+        if phrase.lower() in text:
+            raise ContentError(f"caption contains banned phrase: {phrase!r}")
+
+
+def _split_words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text, re.UNICODE) or [str(text)]
+
+
+def _similar(a: str, b: str) -> float:
+    """Cosine-ish overlap of word sets (cheap, Unicode-safe)."""
+    wa, wb = set(_split_words(a.lower())), set(_split_words(b.lower()))
+    if not wa or not wb:
+        return 1.0
+    return len(wa & wb) / min(len(wa), len(wb))
+
+
+def _is_token_repeat(title: str, recent: list[str]) -> float:
+    """Highest word-set-overlap of ``title`` against recent titles/captions."""
+    best = 0.0
+    for text in recent or []:
+        best = max(best, _similar(title, text))
+    return best
+
+
+def _self_review(llm: LLMProvider, content: PostContent, cfg: Config) -> PostContent:
+    """Optional second LLM pass: fix grammar/naturalness, keep the same JSON."""
+    system = (
+        "You are a meticulous English editor. Re-check the JSON post for grammar, "
+        "spelling, natural wording and correct examples. Fix any issues. Keep the same "
+        "keys and the same JSON schema. Return ONLY the corrected JSON, no extra text."
+    )
+    try:
+        raw = llm.generate(system, json.dumps(content.model_dump(), ensure_ascii=False))
+        fixed = PostContent(**_extract_json(raw))
+        return fixed
+    except Exception:
+        return content
+
+
+def generate_content(
+    cfg: Config,
+    llm: LLMProvider | None = None,
+    day_index: int = 0,
+    max_attempts: int = 3,
+    slot_index: int = 0,
+) -> PostContent:
+    """Generate one validated, non-duplicate post. Raises ContentError on failure."""
+    llm = llm or get_llm(cfg)
+    pillar, format_name = cfg.plan_for_day(day_index, slot_index)
+    series = cfg.series_for(pillar)
+    structure = cfg.format_structure(format_name)
+    angle = cfg.format_angle(format_name, day_index // 7)
+    recent = db.recent_topics(30)
+    recent_titles = db.recent_titles(20)
+    recent_captions = db.recent_captions(20)
+    system = build_system_prompt(
+        cfg, recent, pillar, series, format_name, structure,
+        recent_titles=recent_titles, recent_captions=recent_captions, angle=angle,
+    )
+    user = build_user_prompt(pillar, format_name)
+
+    attempts = max(max_attempts, int(cfg.quality.get("max_regenerations", max_attempts) or max_attempts))
+    last_err: Exception | None = None
+    fallback: PostContent | None = None
+    for _ in range(1, attempts + 1):
+        try:
+            raw = llm.generate(system, user)
+            data = _extract_json(raw)
+            content = PostContent(**data)
+            _validate(content, cfg)
+        except Exception as e:
+            last_err = e
+            continue
+
+        # keep a usable candidate even if the uniqueness checks fail, so we
+        # never drop a scheduled slot just because the model was repetitive.
+        fallback = content
+
+        if is_duplicate(content.topic, recent):
+            prev, score = most_similar(content.topic, recent)
+            last_err = ContentError(
+                f"Topic too similar to a recent post (score={score:.2f}): {content.topic!r} ~ {prev!r}"
+            )
+            continue
+
+        title_overlap = _is_token_repeat(content.title, recent_titles)
+        if title_overlap >= 0.82:
+            last_err = ContentError(
+                f"Card title too similar to a recent one (score={title_overlap:.2f}): {content.title!r}"
+            )
+            continue
+
+        caption_overlap = _is_token_repeat(
+            content.hook, [c.splitlines()[0] if c else "" for c in recent_captions]
+        )
+        if caption_overlap >= 0.90:
+            last_err = ContentError(
+                f"Opening line too similar to a recent post (score={caption_overlap:.2f}): {content.hook!r}"
+            )
+            continue
+
+        if cfg.quality.get("self_review"):
+            content = _self_review(llm, content, cfg)
+
+        hashtags = _finalize_hashtags(content.hashtags, cfg)
+        return content.model_copy(
+            update={
+                "pillar": pillar,
+                "series": series,
+                "format": format_name or content.format or "",
+                "hashtags": hashtags,
+            }
+        )
+
+    # All attempts were rejected only for being *similar* to recent posts.
+    # Return the best valid candidate rather than failing the whole slot.
+    if fallback is not None:
+        log.warning("Using fallback content after %s similar attempts: %s", attempts, last_err)
+        if cfg.quality.get("self_review"):
+            fallback = _self_review(llm, fallback, cfg)
+        hashtags = _finalize_hashtags(fallback.hashtags, cfg)
+        return fallback.model_copy(
+            update={
+                "pillar": pillar,
+                "series": series,
+                "format": format_name or fallback.format or "",
+                "hashtags": hashtags,
+            }
+        )
+
+    raise ContentError(f"Content generation failed after {attempts} attempts: {last_err}")
+
+
+def build_fb_message(content: PostContent, cfg: Config) -> FbPost:
+    """Assemble the final caption, avoiding duplicated hook/CTA/word forms."""
+    hook = content.hook.strip()
+    body = content.caption.strip()
+    cta = content.cta.strip()
+
+    # The model is told to start the caption with the hook; don't repeat it.
+    if body.lower().startswith(hook.lower()):
+        body = body[len(hook):].lstrip(" \n-–—:")
+    # Likewise, don't add the CTA twice.
+    if cta and body.lower().rstrip().endswith(cta.lower()):
+        body = body[: len(body) - len(cta)].rstrip()
+
+    hashtags = " ".join(content.hashtags)
+    blocks = [hook]
+    if body:
+        blocks.append(body)
+    if cta:
+        blocks.append(cta)
+    message = "\n\n".join(blocks)
+
+    first_comment = None
+    fc_cfg = cfg.first_comment or {}
+    if content.practice_prompt and fc_cfg.get("enabled"):
+        first_comment = content.practice_prompt.strip()
+        message = f"{message}\n\n{hashtags}"
+    elif cfg.hashtags_in_comment:
+        first_comment = hashtags
+    else:
+        message = f"{message}\n\n{hashtags}"
+    return FbPost(message=message, first_comment=first_comment)

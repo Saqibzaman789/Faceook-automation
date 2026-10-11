@@ -1,0 +1,171 @@
+# =====================================================================
+# Fluent Path - config.yaml  (v2, growth-focused)
+# Page: https://www.facebook.com/profile.php?id=61594712979297
+#
+# NOTE FOR THE CODING AGENT (OpenCode):
+# This v2 file adds new keys on top of the original spec. Update src/config.py,
+# src/content.py (prompt + pydantic schema), src/overlay.py and src/facebook.py
+# so ALL keys below are loaded and used. New JSON output fields required:
+#   overlay_text, practice_prompt, series, format
+# Keep backward compatibility: missing optional keys must fall back to defaults.
+# =====================================================================
+
+# ---------- Brand ----------
+page_name: "Fluent Path"
+page_url: "https://www.facebook.com/profile.php?id=61594712979297"
+tagline: "Speak English with confidence, one small step a day."
+brand_colors: ["#1E3A8A", "#FACC15", "#FFFFFF"]   # deep blue, warm yellow, white
+watermark_text: "Fluent Path"                      # small, bottom corner of every image
+
+# ---------- Audience & voice ----------
+niche: "English learning and spoken English tips"
+audience: "Pakistani students and young professionals who want to speak fluent English"
+level: "beginner to intermediate (A2-B2)"
+language: "english"
+roman_urdu_hint: false        # set true to add ONE short Roman Urdu meaning line; test it for 2 weeks
+tone: "friendly, simple, encouraging, short sentences"
+avoid_topics: ["politics", "religion", "medical claims", "sectarian content", "real celebrity names"]
+
+# ---------- Content strategy ----------
+content_pillars:
+  - "daily English phrases"
+  - "common mistakes"
+  - "vocabulary building"
+  - "grammar tips"
+  - "speaking practice"
+
+# Named series = recognisable brand. Use the series name in the title when relevant.
+series:
+  "common mistakes": "Say It Right"
+  "vocabulary building": "Word Power"
+  "grammar tips": "Grammar in 30 Seconds"
+  "speaking practice": "Speak Today"
+  "daily English phrases": "Phrase of the Day"
+
+# What each weekday posts (used instead of simple rotation)
+weekly_plan:
+  monday:    { pillar: "common mistakes",       format: "wrong_vs_right" }
+  tuesday:   { pillar: "vocabulary building",   format: "word_card" }
+  wednesday: { pillar: "grammar tips",          format: "grammar_30s" }
+  thursday:  { pillar: "daily English phrases", format: "quiz_fill_blank" }
+  friday:    { pillar: "speaking practice",     format: "speaking_challenge" }
+  saturday:  { pillar: "daily English phrases", format: "phrase_card" }
+  sunday:    { pillar: "common mistakes",       format: "weekly_recap" }
+
+formats:
+  wrong_vs_right:
+    structure: "Show 1 common mistake, the correct version, and a 1-line reason. Add 1 extra example sentence."
+  word_card:
+    structure: "1 useful word: meaning in simple English, 2 example sentences, 1 synonym. Everyday words only (no rare vocabulary)."
+  grammar_30s:
+    structure: "1 grammar rule in 3 short lines, 2 examples, 1 common trap."
+  quiz_fill_blank:
+    structure: "1 fill-in-the-blank question with 3 options (A/B/C) in the caption. Put the answer in the FIRST COMMENT, not the caption."
+  speaking_challenge:
+    structure: "A 20-second speaking task (e.g. introduce yourself using 3 given phrases). Give a sample answer."
+  phrase_card:
+    structure: "1 natural spoken phrase, when to use it, 2 example dialogues of 2 lines each."
+  weekly_recap:
+    recap: true
+    structure: "Weekly recap: use ONLY the assigned angle for this week's angle (given below). Never produce a generic '3 mistakes' list."
+    angles:
+      - "Teach the single most useful phrase of the week in depth (meaning, when to use it, 2 examples)."
+      - "Take ONE tricky mistake and explain the wrong vs right version with 2 examples. Do not list three."
+      - "Write a 3-question quick quiz (different questions, not all about one mistake)."
+      - "Give a 20-second speaking recap challenge with 3 sample sentences to repeat."
+      - "Compare two similar words/phrases learners mix up this week (e.g. say vs tell)."
+      - "Share the week's best tip as a mini story + one example sentence."
+      - "List 5 quick wins with one short example each (mix of vocabulary, grammar and speaking)."
+
+# ---------- Hooks (first line decides if people stop scrolling) ----------
+hook_patterns:
+  - "Stop saying '{wrong}'. Say '{right}' instead."
+  - "90% of learners make this mistake in English."
+  - "Can you spot the mistake in this sentence?"
+  - "Learn this phrase in 10 seconds."
+  - "Sound more fluent with this one phrase."
+  - "You've probably been saying this wrong."
+hook_rules:
+  - "Maximum 12 words. Concrete and specific, no vague promises."
+  - "Never use clickbait that the post does not deliver."
+
+# ---------- Caption rules ----------
+caption_rules:
+  length_words: [35, 160]           # relaxed so short formats (recap) don't waste LLM retries
+  structure: "hook, 1 blank line, short lesson (max 6 short lines), 1 blank line, call to action"
+  use_emojis: "max 3, only where they help (checkmark, cross, light bulb)"
+  banned_phrases:      # Facebook demotes 'engagement bait' - never use these
+    - "like if you agree"
+    - "like and share"
+    - "share to get"
+    - "tag a friend"
+    - "tag 3 friends"
+    - "comment yes"
+    - "type amen"
+    - "share this or"
+
+cta_options:
+  - "Save this post and practice tomorrow."
+  - "Follow Fluent Path for one English tip every day."
+  - "Write your own example sentence in the comments."
+  - "Which one did you choose? Tell us below."
+  - "Send this to a friend who is learning English."
+
+# First comment (adds a real conversation starter; answers for quizzes go here)
+# NOTE: needs the 'pages_manage_engagement' permission on the token.
+# Off until the token is regenerated WITH that permission (else every post logs
+# a harmless but noisy "Permissions error"). Set enabled back to true after.
+first_comment:
+  enabled: false
+  content: "practice_prompt"    # LLM field: a short question or the quiz answer
+
+# ---------- Hashtags ----------
+hashtags_count: 5                          # 3-6 is enough on Facebook
+fixed_hashtags: ["#FluentPath"]            # always included, counts toward the total
+hashtag_style: "1 branded + 2 broad (#LearnEnglish #SpokenEnglish) + 2 niche-for-today"
+
+# ---------- Image ----------
+image_style: "clean modern educational poster, soft lighting, minimal, no text in image, 4:5 portrait"
+image_rules:
+  - "Always end the prompt with: no text, no letters, no watermark, no logo."
+  - "Prefer illustrated or flat-design scenes and objects over close-up human faces (AI faces often look odd)."
+  - "Keep a consistent palette from brand_colors so the feed looks like one brand."
+  - "Leave clean empty space (top third or centre) for the overlay text."
+image_size: [1080, 1350]
+
+# Text is added by Pillow, NOT by the AI model (AI text rendering is unreliable).
+overlay_title: true
+overlay:
+  text_field: "overlay_text"      # LLM field: the key phrase to learn, max 10 words
+  font: "assets/fonts/Poppins-Bold.ttf"   # put a free font file here (e.g. Google Fonts)
+  max_lines: 3
+  text_color: "#FFFFFF"
+  bar_color: "#1E3A8A"
+  bar_opacity: 0.80
+  watermark: true
+
+# ---------- Quality control (an English page cannot afford English mistakes) ----------
+quality:
+  self_review: false          # OFF for 7/day + 20 requests/day free quota (each self_review doubles calls). Turn back on when posting <5/day.
+  max_regenerations: 4
+  rules:
+    - "Every English example must be grammatically correct and natural (how native speakers actually talk)."
+    - "Never invent fake rules or fake statistics."
+    - "Do not copy text from other pages, books or websites. Content must be original."
+    - "Use British or American spelling consistently (American by default)."
+
+# ---------- Posting ----------
+post_time: "20:00"                 # Asia/Karachi
+# Best times for Pakistani students/young professionals (7 posts/day):
+post_times:
+  - "08:00"    # morning commute / before work
+  - "11:00"    # mid-morning break
+  - "13:00"    # lunch break
+  - "16:00"    # after classes / before evening
+  - "18:30"    # after work / evening scroll
+  - "20:00"    # prime evening
+  - "22:00"    # late night scroll
+extra_post_times: []
+timezone: "Asia/Karachi"
+max_posts_per_day: 7
+test_window_weeks: 2               # compare time slots / formats using insights before locking in
