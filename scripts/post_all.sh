@@ -15,6 +15,10 @@ fi
 for env in sites/*/.env; do
   [ -e "$env" ] || continue
   name="$(basename "$(dirname "$env")")"
+  if ! grep -q '^FB_PAGE_TOKEN=.\+' "$env"; then
+    echo "===== $name (no token yet - skipping) ====="
+    continue
+  fi
   echo "===== $name ====="
   "$PY" main.py schedule-days --days 1 --site "$name" || echo "!! scheduling failed for $name"
 done

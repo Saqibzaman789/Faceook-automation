@@ -19,7 +19,7 @@ import re
 import sys
 import time
 import traceback
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -59,6 +59,20 @@ def next_post_ts(hhmm: str, tz: str = "Asia/Karachi", day_offset: int = 0) -> in
     if t <= now + timedelta(minutes=15):
         t += timedelta(days=1)
     t += timedelta(days=day_offset)
+    return int(t.timestamp())
+
+
+def slot_ts(hhmm: str, tz: str, day: date) -> int | None:
+    """Timestamp for a slot on ``day``, or None when that time already passed.
+
+    Used by the multi-post scheduler: past slots are skipped instead of being
+    pushed to tomorrow, so each day's folder + weekday plan stays correct.
+    """
+    h, m = map(int, hhmm.split(":"))
+    tzinfo = ZoneInfo(tz)
+    t = datetime.combine(day, time(h, m), tzinfo=tzinfo)
+    if t <= datetime.now(tzinfo) + timedelta(minutes=15):
+        return None
     return int(t.timestamp())
 
 
@@ -105,16 +119,29 @@ def _card_description(content) -> str:
     return hook if not body else f"{hook}\n\n{body}"
 
 
+def _card_text(content) -> str:
+    """Prefer the model's structured card text; fall back to the caption."""
+    card = (getattr(content, "card_description", "") or "").strip()
+    return card if card else _card_description(content)
+
+
 def generate_draft(cfg: Config, day_index: int, post_date: str, out_dir: Path, slot_index: int = 0) -> dict:
     """Generate content + image and store a draft row. Returns a record dict."""
     content = generate_content(cfg, day_index=day_index, slot_index=slot_index)
     log.info("Generated topic: %s", content.topic)
 
-    # Branded card image (offline, fast, same design every post).
+    # Branded card image (offline, fast, format-aware design).
     from src.overlay import lesson_card
 
+    # One image file per post: multiple posts share a day folder, so a fixed
+    # name would overwrite earlier cards and every DB row would point to the
+    # last one.
     image_path = out_dir / "post.jpg"
-    description = _card_description(content)
+    n = 2
+    while image_path.exists():
+        image_path = out_dir / f"post-{n}.jpg"
+        n += 1
+    description = _card_text(content)
     lesson_card(
         image_path,
         cfg,
@@ -368,30 +395,28 @@ def cmd_run(args) -> int:
 
 def cmd_schedule_week(args) -> int:
     cfg = _configure(args, require_token=True)
-    today = _today(cfg)
     existing = db.scheduled_timestamps()
     failures = 0
     for offset in range(7):
-        day = today + timedelta(days=offset)
         ts = next_post_ts(cfg.post_time, cfg.timezone, day_offset=offset)
+        when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
+        target = when.date()
         if ts in existing:
-            when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
             print(f"[{offset + 1}/7] {when:%Y-%m-%d %H:%M} -> already scheduled, skipping")
             continue
-        out_dir = _out_dir(cfg, day)
+        out_dir = _out_dir(cfg, target)
         try:
             record = generate_draft(
-                cfg, today.toordinal() + offset, day.isoformat(), out_dir
+                cfg, target.toordinal(), target.isoformat(), out_dir
             )
             res = publish_row(cfg, record, schedule_ts=ts)
-            when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
             print(f"[{offset + 1}/7] {when:%Y-%m-%d %H:%M} -> post_id={res['post_id']} :: {record['topic']}")
         except (ContentError, ImageError, LLMError) as e:
             failures += 1
-            log.error("Day %s generation failed: %s", day, e)
+            log.error("Day %s generation failed: %s", target, e)
         except FacebookError as e:
             failures += 1
-            log.error("Day %s publish failed: %s", day, e)
+            log.error("Day %s publish failed: %s", target, e)
             if e.is_token_error:
                 return EXIT_TOKEN
     return EXIT_OK if failures == 0 else EXIT_FB
@@ -418,7 +443,12 @@ def cmd_schedule_days(args) -> int:
     for offset in range(days):
         day = today + timedelta(days=offset)
         for slot_index, slot in enumerate(times):
-            ts = next_post_ts(slot, cfg.timezone, day_offset=offset)
+            ts = slot_ts(slot, cfg.timezone, day)
+            if ts is None:
+                # Slot already passed today: leave it empty instead of
+                # pushing it to tomorrow (that would pre-fill the next day
+                # with today's weekday plan and wrong output folder).
+                continue
             if ts in existing:
                 when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
                 print(f"{when:%Y-%m-%d %H:%M} -> already scheduled, skipping")
@@ -426,7 +456,7 @@ def cmd_schedule_days(args) -> int:
             out_dir = _out_dir(cfg, day)
             try:
                 record = generate_draft(
-                    cfg, today.toordinal() + offset, day.isoformat(), out_dir, slot_index
+                    cfg, day.toordinal(), day.isoformat(), out_dir, slot_index
                 )
                 res = publish_row(cfg, record, schedule_ts=ts)
             except (ContentError, ImageError, LLMError) as e:

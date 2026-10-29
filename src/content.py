@@ -45,6 +45,9 @@ class PostContent(BaseModel):
     practice_prompt: str = ""
     series: str = ""
     format: str = ""
+    # Text printed ON the image card, as ``LABEL: value`` lines. Optional so
+    # older configs/providers keep working; main.py falls back to the caption.
+    card_description: str = ""
 
     @field_validator("title", "hook", "alt_text", "topic", "overlay_text",
                      "practice_prompt", "series", "format", mode="before")
@@ -109,8 +112,55 @@ SCHEMA_HINT = """{
   "hashtags": ["#tag1", "#tag2"],
   "cta": "string",
   "practice_prompt": "string, a short question or the quiz answer for the first comment",
-  "alt_text": "string, max 125 chars, describes the image"
+  "alt_text": "string, max 125 chars, describes the image",
+  "card_description": "string, the lesson text printed on the image as LABEL: value lines"
 }"""
+
+
+# Exact card layouts per format. The labels are parsed by src/overlay.py, so
+# they must stay in UPPERCASE and each one must be followed by ': '.
+_CARD_TEMPLATES: dict[str, str] = {
+    "wrong_vs_right": """WRONG: <one short wrong sentence>
+RIGHT: <the same sentence, corrected>
+WHY: <reason in max 12 words>
+TIP: <one extra correct example sentence>""",
+    "word_card": """WORD: <one useful everyday word>
+MEANING: <simple English meaning, max 10 words>
+EXAMPLE: <one natural example sentence>
+EXAMPLE: <a second natural example sentence>
+SYNONYM: <one simple synonym>""",
+    "grammar_30s": """RULE: <the rule in one short line>
+EXAMPLE: <one correct example sentence>
+EXAMPLE: <a second correct example sentence>
+TRAP: <the common mistake learners make>""",
+    "quiz_fill_blank": """QUESTION: <one sentence with ___ for the missing word>
+A: <option one>
+B: <option two>
+C: <option three>""",
+    "speaking_challenge": """TASK: <a 20-second speaking task, max 15 words>
+PHRASE: <useful phrase to use>
+PHRASE: <second useful phrase>
+SAMPLE: <one short sample answer>""",
+    "phrase_card": """PHRASE: <one natural spoken phrase>
+USE: <when to use it, max 12 words>
+EXAMPLE: <short two-line dialogue, A: ... B: ...>
+EXAMPLE: <a different short two-line dialogue>""",
+    "weekly_recap": """KEY: <the single key phrase or word to remember>
+MEANING: <what it means, max 10 words>
+EXAMPLE: <one example sentence>
+TIP: <one quick practice tip>""",
+}
+
+_CARD_FALLBACK = """KEY: <the key phrase to learn>
+MEANING: <what it means in simple English>
+EXAMPLE: <one natural example sentence>
+TIP: <one short practice tip>"""
+
+
+def _card_template(format_name: str | None) -> str:
+    if format_name and format_name in _CARD_TEMPLATES:
+        return _CARD_TEMPLATES[format_name]
+    return _CARD_FALLBACK
 
 
 def _hook_max_words(cfg: Config) -> int | None:
@@ -203,6 +253,17 @@ def build_system_prompt(
             + "; ".join(c[:80] for c in recent_captions[:8])
         )
     lines.append("")
+    lines.append(
+        "card_description = the text printed on the image card. Write it as "
+        "UPPERCASE LABEL lines in exactly this order (one line per label, no "
+        "markdown, no emojis, no hashtags, no CTA):"
+    )
+    lines.append(_card_template(format_name))
+    lines.append(
+        "Keep card_description short enough to read on a phone: max 60 words "
+        "in total, one idea per line. Never put the quiz answer on the card."
+    )
+    lines.append("")
     lines.append("Return ONLY valid JSON matching this schema, no markdown fences, no extra text:")
     lines.append(SCHEMA_HINT)
     lines.append("")
@@ -234,6 +295,11 @@ def build_system_prompt(
         + (f". Style: {cfg.hashtag_style}" if cfg.hashtag_style else "")
     )
     rules.append("- hook is one punchy line; caption starts with the hook and ends with the CTA.")
+    rules.append(
+        "- card_description is printed on the image: use the exact UPPERCASE labels "
+        "shown above, one per line, short and concrete. It must NOT repeat the hook "
+        "or contain hashtags/CTA."
+    )
     rules.append("- overlay_text is a short scannable phrase (max 10 words) for the image.")
     rules.append(
         "- practice_prompt is a short question for the first comment "
@@ -296,6 +362,9 @@ def _validate(content: PostContent, cfg: Config) -> None:
 
     if content.overlay_text and len(content.overlay_text.split()) > OVERLAY_TEXT_MAX_WORDS:
         raise ContentError("overlay_text must be <= 10 words")
+
+    if content.card_description and len(content.card_description.split()) > 120:
+        raise ContentError("card_description must be <= 120 words")
 
     if not content.title.strip():
         raise ContentError("title is empty")
