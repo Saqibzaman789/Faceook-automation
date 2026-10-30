@@ -104,6 +104,40 @@ bake the title onto the image with Pillow (fonts in `assets/fonts/`).
 
 Set `HASHTAGS_IN_COMMENT=true` in `.env` to post hashtags as the first comment.
 
+## Multiple Pages
+
+Each Page gets its own folder under `sites/<name>/` with its own `.env`,
+`config.yaml`, database, and output. Shared keys (`FB_APP_ID`, `FB_APP_SECRET`,
+`GEMINI_API_KEY`, ...) stay in the root `.env`.
+
+1. Create the folder (skip if it already exists):
+
+   ```bash
+   ./fb new-site page2
+   ```
+
+2. Get a Page token for that Page. In Graph API Explorer request
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, then run:
+
+   ```bash
+   python scripts/setup_token.py --site page2
+   ```
+
+   This writes `FB_PAGE_ID` + `FB_PAGE_TOKEN` into `sites/page2/.env` and leaves
+   the main Page's token untouched.
+
+3. Edit `sites/page2/config.yaml` (page name, URL, brand colors, times, ...).
+
+4. Verify and schedule:
+
+   ```bash
+   ./fb token --site page2
+   ./fb smart --site page2
+   ```
+
+`scripts/post_all.sh` (run daily by the LaunchAgent) loops over every site that
+has a token, so once step 2 is done that Page auto-posts too.
+
 ## Safety notes
 
 - Keep `REQUIRE_APPROVAL=true` for the first 1-2 weeks and read what the AI writes.

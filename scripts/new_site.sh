@@ -4,9 +4,9 @@
 # Usage:  ./scripts/new_site.sh <name>
 #
 # After running this you MUST fill in the new page's ID + token:
-#   1. Open  sites/<name>/.env   and set FB_PAGE_ID + FB_PAGE_TOKEN
-#      (get the page token from the Meta Graph API Explorer, or by re-running
-#       scripts/setup_token.py with FB_PAGE_ID set to the new page)
+#   1. Run:  .venv/bin/python scripts/setup_token.py --site <name>
+#      (paste a short-lived user token from the Meta Graph API Explorer; it
+#       writes FB_PAGE_ID + FB_PAGE_TOKEN into sites/<name>/.env)
 #   2. Edit  sites/<name>/config.yaml  (page name, series, captions, ...)
 #   3. Test:  ./fb token --site <name>
 #   4. Go live: ./fb smart --site <name>

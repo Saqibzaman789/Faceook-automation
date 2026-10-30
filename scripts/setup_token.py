@@ -3,30 +3,56 @@
 Usage:
     1. developers.facebook.com/tools/explorer -> your app -> Get User Access Token
        with pages_show_list, pages_read_engagement, pages_manage_posts
-    2. python scripts/setup_token.py
+    2. python scripts/setup_token.py                 # main page (root .env)
+       python scripts/setup_token.py --site page2    # sites/page2/.env
+
+With ``--site`` the token is written to that site's .env, so the main page's
+token is left untouched. Shared keys (FB_APP_ID, FB_APP_SECRET, ...) are still
+read from the root .env.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from pathlib import Path
 
 import requests
-from dotenv import load_dotenv, set_key
+from dotenv import dotenv_values, load_dotenv, set_key
 
 ROOT = Path(__file__).resolve().parent.parent
-ENV = ROOT / ".env"
-load_dotenv(ENV)
+ROOT_ENV = ROOT / ".env"
+load_dotenv(ROOT_ENV)
 
 V = os.getenv("FB_GRAPH_VERSION", "v23.0")
 G = f"https://graph.facebook.com/{V}"
-APP_ID = os.getenv("FB_APP_ID")
-APP_SECRET = os.getenv("FB_APP_SECRET")
+
+
+def _parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Save a long-lived Facebook Page token")
+    p.add_argument(
+        "--site",
+        help="site folder name under sites/ (writes sites/<name>/.env)",
+    )
+    return p.parse_args()
 
 
 def main() -> None:
-    if not (APP_ID and APP_SECRET):
-        sys.exit("Fill FB_APP_ID and FB_APP_SECRET in .env first.")
+    args = _parse_args()
+
+    load_dotenv(ROOT_ENV)
+    env_path = ROOT_ENV
+    if args.site:
+        env_path = ROOT / "sites" / args.site / ".env"
+        if not env_path.exists():
+            sys.exit(f"Site .env not found: {env_path} (run ./fb new-site {args.site})")
+        load_dotenv(env_path, override=True)
+
+    app_id = os.getenv("FB_APP_ID")
+    app_secret = os.getenv("FB_APP_SECRET")
+    if not (app_id and app_secret):
+        sys.exit("Fill FB_APP_ID and FB_APP_SECRET in the root .env first.")
+
     short = (os.getenv("FB_SHORT_TOKEN") or "").strip()
     if not short:
         short = input("Paste short-lived USER token from Graph API Explorer: ").strip()
@@ -37,8 +63,8 @@ def main() -> None:
         f"{G}/oauth/access_token",
         params={
             "grant_type": "fb_exchange_token",
-            "client_id": APP_ID,
-            "client_secret": APP_SECRET,
+            "client_id": app_id,
+            "client_secret": app_secret,
             "fb_exchange_token": short,
         },
         timeout=30,
@@ -55,10 +81,10 @@ def main() -> None:
     for i, p in enumerate(pages):
         print(f"[{i}] {p['name']}  (id={p['id']})")
 
-    wanted_id = os.getenv("FB_PAGE_ID")
+    wanted_id = (dotenv_values(env_path).get("FB_PAGE_ID") or "").strip()
     page = None
     if wanted_id:
-        page = next((p for p in pages if str(p["id"]) == str(wanted_id)), None)
+        page = next((p for p in pages if str(p["id"]) == wanted_id), None)
     if page is None:
         env_idx = os.getenv("FB_PAGE_INDEX")
         if env_idx is not None and env_idx != "":
@@ -69,9 +95,12 @@ def main() -> None:
             idx = int(input("Choose Page number: "))
         page = pages[idx]
 
-    set_key(str(ENV), "FB_PAGE_ID", page["id"])
-    set_key(str(ENV), "FB_PAGE_TOKEN", page["access_token"])
-    print(f"Saved token for Page: {page['name']}. Now run: python main.py check-token")
+    set_key(str(env_path), "FB_PAGE_ID", page["id"])
+    set_key(str(env_path), "FB_PAGE_TOKEN", page["access_token"])
+    where = f"sites/{args.site}/.env" if args.site else ".env"
+    suffix = f" --site {args.site}" if args.site else ""
+    print(f"Saved token for Page: {page['name']} -> {where}")
+    print(f"Now run: python main.py check-token{suffix}")
 
 
 if __name__ == "__main__":
