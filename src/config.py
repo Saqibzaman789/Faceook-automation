@@ -110,6 +110,7 @@ class Config:
     series: dict = field(default_factory=dict)
     weekly_plan: dict = field(default_factory=dict)
     formats: dict = field(default_factory=dict)
+    card_templates: dict = field(default_factory=dict)
     format_pillar: dict = field(default_factory=dict)
     hook_patterns: list[str] = field(default_factory=list)
     hook_rules: list[str] = field(default_factory=list)
@@ -341,6 +342,7 @@ def load(require_token: bool = False, site: str | None = None) -> Config:
         series=dict(y.get("series") or {}),
         weekly_plan=dict(y.get("weekly_plan") or {}),
         formats=dict(y.get("formats") or {}),
+        card_templates=dict(y.get("card_templates") or {}),
         hook_patterns=list(y.get("hook_patterns") or []),
         hook_rules=list(y.get("hook_rules") or []),
         caption_rules=dict(y.get("caption_rules") or {}),

@@ -1,0 +1,172 @@
+# =====================================================================
+# Fun Ki Dunya - config.yaml
+# Niche: fun learning for kids (facts, animals, simple science, activities)
+# =====================================================================
+
+# ---------- Brand ----------
+page_name: "Fun Ki Dunya"
+page_url: ""                       # apna Facebook page URL yahan lagayein
+tagline: "Big fun, little lessons — learn something new every day."
+brand_colors: ["#F59E0B", "#3B82F6", "#FFFFFF"]   # warm orange, bright blue, white
+watermark_text: "Fun Ki Dunya"
+
+# ---------- Audience & voice ----------
+niche: "fun learning for kids: amazing facts, animals, simple science and creative activities"
+audience: "kids aged 5-10 and their parents"
+level: "simple English"
+language: "english"
+roman_urdu_hint: false
+tone: "playful, warm, simple and safe"
+avoid_topics: ["politics", "religion", "scary content", "violence", "medical claims", "real celebrity names"]
+
+# ---------- Content strategy ----------
+content_pillars:
+  - "fun facts"
+  - "animals"
+  - "simple science"
+  - "word play"
+  - "activities"
+
+series:
+  "fun facts": "Fun Fact"
+  "animals": "Animal World"
+  "simple science": "Little Science"
+  "word play": "Word Play"
+  "activities": "Craft Time"
+
+weekly_plan:
+  monday:    { pillar: "fun facts",      format: "fun_fact" }
+  tuesday:   { pillar: "animals",        format: "animal_card" }
+  wednesday: { pillar: "simple science", format: "fun_fact" }
+  thursday:  { pillar: "word play",      format: "word_play" }
+  friday:    { pillar: "activities",     format: "activity" }
+  saturday:  { pillar: "animals",        format: "animal_card" }
+  sunday:    { pillar: "fun facts",      format: "weekly_recap" }
+
+formats:
+  fun_fact:
+    structure: "One amazing age-appropriate fact, a simple explanation, and one question or mini activity for the child."
+  animal_card:
+    structure: "One interesting animal, one cool fact, and one thing the child can learn or try."
+  word_play:
+    structure: "One simple English word, a kid-friendly meaning, one easy example sentence, and a small practice prompt."
+  activity:
+    structure: "One simple screen-free activity with supplies and two clear steps. Safe for kids 5-10."
+  weekly_recap:
+    recap: true
+    structure: "Recap the week's best fact with a simple explanation, one example, and a question for the child."
+    angles:
+      - "The coolest animal fact of the week."
+      - "One easy science fact you can see at home."
+      - "A new word to use today."
+      - "A simple activity to try this weekend."
+      - "A fun question to ask your friends."
+      - "One amazing fact about the human body."
+      - "A quick nature fact for curious kids."
+
+# Exact text printed on the image card. Labels are parsed by src/overlay.py.
+card_templates:
+  fun_fact: |
+    KEY: <amazing fact, max 10 words>
+    WHY: <simple explanation, max 12 words>
+    TIP: <one question or mini activity>
+  animal_card: |
+    KEY: <animal name>
+    FACT: <one cool fact, max 12 words>
+    TIP: <something to learn or try>
+  word_play: |
+    KEY: <simple English word>
+    MEANING: <kid-friendly meaning, max 10 words>
+    EXAMPLE: <one easy sentence>
+    TIP: <use it in your own sentence>
+  activity: |
+    TASK: <simple activity, max 10 words>
+    SUPPLIES: <items needed>
+    STEP: <first step>
+    STEP: <second step>
+  weekly_recap: |
+    KEY: <best fact of the week>
+    MEANING: <simple explanation>
+    EXAMPLE: <one example>
+    TIP: <question for kids>
+
+# ---------- Hooks ----------
+hook_patterns:
+  - "Did you know this?"
+  - "Why do animals do this?"
+  - "Can you guess the answer?"
+  - "Try this fun activity at home!"
+  - "Amazing animal fact!"
+  - "Learn this in 10 seconds!"
+hook_rules:
+  - "Maximum 10 words. Simple words only."
+  - "Never use scary or violent clickbait."
+
+# ---------- Caption rules ----------
+caption_rules:
+  length_words: [25, 120]
+  structure: "hook, 1 blank line, 2-3 simple lines, 1 blank line, call to action"
+  use_emojis: "max 3, kid-friendly only"
+  banned_phrases:
+    - "like if you agree"
+    - "like and share"
+    - "share to get"
+    - "tag a friend"
+    - "tag 3 friends"
+    - "comment yes"
+    - "type amen"
+
+cta_options:
+  - "Ask your child the question in the comments."
+  - "Save this for a rainy day."
+  - "Follow Fun Ki Dunya for one fun fact every day."
+  - "Try this activity and tell us how it went."
+  - "Share this with a curious kid."
+
+first_comment:
+  enabled: false
+  content: "practice_prompt"
+
+# ---------- Hashtags ----------
+hashtags_count: 5
+fixed_hashtags: ["#FunKiDunya"]
+hashtag_style: "1 branded + 2 broad (#KidsLearning #FunFacts) + 2 niche-for-today"
+
+# ---------- Image ----------
+image_style: "bright colorful flat cartoon illustration, playful, kid-friendly, simple shapes, soft lighting, no text in image, 4:5 portrait"
+image_rules:
+  - "Always end the prompt with: no text, no letters, no watermark, no logo."
+  - "Keep everything child-friendly: no scary, violent or sad imagery."
+  - "Use bright, warm colors from brand_colors."
+  - "Leave clean empty space (top third or centre) for the overlay text."
+image_size: [1080, 1350]
+
+overlay_title: true
+overlay:
+  text_field: "overlay_text"
+  font: "assets/fonts/Poppins-Bold.ttf"
+  max_lines: 3
+  text_color: "#FFFFFF"
+  bar_color: "#F59E0B"
+  bar_opacity: 0.82
+  watermark: true
+
+# ---------- Quality control ----------
+quality:
+  self_review: false
+  max_regenerations: 4
+  rules:
+    - "All facts must be true and age-appropriate."
+    - "Use simple words a 6-year-old can understand."
+    - "No medical, safety or science claims that could be dangerous."
+    - "No scary, violent or sad content."
+
+# ---------- Posting ----------
+post_time: "16:00"
+post_times:
+  - "09:00"    # morning
+  - "16:00"    # after school
+extra_post_times: []
+timezone: "Asia/Karachi"
+max_posts_per_day: 2
+test_window_weeks: 2

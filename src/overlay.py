@@ -485,9 +485,14 @@ def _label_kind(label: str, fmt: str) -> str:
         return "note"
     if key in {"trap", "warning", "careful", "common trap"}:
         return "warn"
-    if key in {"word", "key", "phrase", "expression"}:
+    if key in {"word", "key", "phrase", "expression", "product", "item", "new",
+               "new arrival", "category", "animal", "habit"}:
         return "bigword"
-    if key in {"meaning", "use", "when", "when to use", "point", "task", "definition"}:
+    if key in {"meaning", "use", "when", "when to use", "point", "task", "definition",
+               "price", "cost", "offer", "discount", "deal", "valid", "valid until",
+               "how to order", "order", "contact", "location", "delivery", "details",
+               "fabric", "material", "size", "color", "colour", "condition", "includes",
+               "age", "duration", "benefit", "feature", "fact", "supplies", "supply"}:
         return "label"
     if key in {"example", "examples", "sample", "sample answer", "tip", "extra example"}:
         return "example"

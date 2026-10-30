@@ -40,6 +40,42 @@ def test_slot_ts_uses_target_day(monkeypatch):
     assert datetime.fromtimestamp(ts, ZoneInfo(TZ)).strftime("%Y-%m-%d %H:%M") == "2026-10-30 08:00"
 
 
+def test_plan_slots_rolls_early_slot_to_tomorrow(monkeypatch):
+    class FakeDateTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 10, 30, 9, 0, tzinfo=tz)
+
+        combine = staticmethod(datetime.combine)
+        fromtimestamp = staticmethod(datetime.fromtimestamp)
+
+    monkeypatch.setattr(main_mod, "datetime", FakeDateTime)
+    slots = main_mod.plan_slots(["08:00", "11:00"], TZ, date(2026, 10, 30), 1)
+    got = [
+        (datetime.fromtimestamp(ts, ZoneInfo(TZ)).strftime("%Y-%m-%d %H:%M"), d.isoformat(), i)
+        for ts, d, i in slots
+    ]
+    assert got == [
+        ("2026-10-31 08:00", "2026-10-31", 0),
+        ("2026-10-30 11:00", "2026-10-30", 1),
+    ]
+
+
+def test_plan_slots_dedupes_rollover(monkeypatch):
+    class FakeDateTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 10, 30, 9, 0, tzinfo=tz)
+
+        combine = staticmethod(datetime.combine)
+        fromtimestamp = staticmethod(datetime.fromtimestamp)
+
+    monkeypatch.setattr(main_mod, "datetime", FakeDateTime)
+    slots = main_mod.plan_slots(["08:00"], TZ, date(2026, 10, 30), 2)
+    assert len(slots) == 1
+    assert slots[0][1].isoformat() == "2026-10-31"
+
+
 def test_multiple_drafts_do_not_overwrite_images(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "posts.db")
     db.init_db()

@@ -1,0 +1,173 @@
+# =====================================================================
+# The Discipline Code - config.yaml
+# Niche: self-discipline, habits, mindset and personal growth
+# =====================================================================
+
+# ---------- Brand ----------
+page_name: "The Discipline Code"
+page_url: "https://www.facebook.com/profile.php?id=61594396937494"
+tagline: "Discipline beats motivation. Every single day."
+brand_colors: ["#111111", "#D4AF37", "#FFFFFF"]   # black, gold, white
+watermark_text: "The Discipline Code"
+
+# ---------- Audience & voice ----------
+niche: "self-discipline, daily habits, mindset and personal growth"
+audience: "students and young professionals who want to build discipline and consistency"
+level: ""
+language: "english"
+roman_urdu_hint: false
+tone: "direct, practical, motivating, no fluff"
+avoid_topics: ["politics", "religion", "medical claims", "financial promises", "sectarian content", "real celebrity names"]
+
+# ---------- Content strategy ----------
+content_pillars:
+  - "self-discipline"
+  - "daily habits"
+  - "mindset"
+  - "consistency"
+  - "self-improvement"
+
+series:
+  "self-discipline": "Discipline Code"
+  "daily habits": "Small Habits"
+  "mindset": "Mindset Shift"
+  "consistency": "Stay Consistent"
+  "self-improvement": "Better Every Day"
+
+weekly_plan:
+  monday:    { pillar: "self-discipline",  format: "quote_card" }
+  tuesday:   { pillar: "daily habits",     format: "habit_tip" }
+  wednesday: { pillar: "mindset",          format: "quote_card" }
+  thursday:  { pillar: "consistency",      format: "challenge" }
+  friday:    { pillar: "self-improvement", format: "story_card" }
+  saturday:  { pillar: "daily habits",     format: "habit_tip" }
+  sunday:    { pillar: "self-improvement", format: "weekly_recap" }
+
+formats:
+  quote_card:
+    structure: "One strong original line of motivation, why it matters, and one practical action for today. Never attribute it to a real person."
+  habit_tip:
+    structure: "One small habit, the benefit, and the first two steps to start today."
+  challenge:
+    structure: "A clear 24-hour discipline challenge with a reason and a starting tip."
+  story_card:
+    structure: "A short original mini-story (3-4 lines) with one clear lesson. Do not copy real stories or quotes."
+  weekly_recap:
+    recap: true
+    structure: "Recap the week's theme with one key lesson, a short example and one action."
+    angles:
+      - "The one habit that changes your mornings."
+      - "Why motivation fades and what to use instead."
+      - "The cost of waiting to feel ready."
+      - "How to keep a promise you made to yourself."
+      - "Small progress vs. perfect plans."
+      - "The quiet power of showing up daily."
+      - "One boundary that protects your focus."
+
+# Exact text printed on the image card. Labels are parsed by src/overlay.py.
+card_templates:
+  quote_card: |
+    KEY: <core message, max 10 words>
+    WHY: <why it matters, max 12 words>
+    TIP: <one action to take today>
+  habit_tip: |
+    KEY: <the habit, max 8 words>
+    WHY: <the benefit, max 12 words>
+    STEP: <first step today>
+    STEP: <second step today>
+  challenge: |
+    TASK: <today's challenge, max 12 words>
+    WHY: <reason, max 12 words>
+    TIP: <how to start>
+  story_card: |
+    KEY: <the lesson, max 10 words>
+    EXAMPLE: <short original mini-story>
+    TIP: <one takeaway action>
+  weekly_recap: |
+    KEY: <key lesson of the week>
+    MEANING: <what it means in practice>
+    EXAMPLE: <one short real-life example>
+    TIP: <one action for next week>
+
+# ---------- Hooks ----------
+hook_patterns:
+  - "Discipline is a skill, not a mood."
+  - "You don't need more motivation. You need a system."
+  - "Small habits, repeated daily, change everything."
+  - "Stop waiting to feel ready."
+  - "One honest hour beats a whole day of planning."
+  - "Consistency is quieter than motivation — and stronger."
+hook_rules:
+  - "Maximum 12 words. Concrete and specific, no vague promises."
+  - "Never use clickbait that the post does not deliver."
+
+# ---------- Caption rules ----------
+caption_rules:
+  length_words: [35, 160]
+  structure: "hook, 1 blank line, 2-4 short lines of practical value, 1 blank line, call to action"
+  use_emojis: "max 2, only where they help"
+  banned_phrases:
+    - "like if you agree"
+    - "like and share"
+    - "share to get"
+    - "tag a friend"
+    - "tag 3 friends"
+    - "comment yes"
+    - "type amen"
+    - "share this or"
+
+cta_options:
+  - "Save this and start today."
+  - "Follow The Discipline Code for one lesson every day."
+  - "Write your one action for today in the comments."
+  - "Send this to someone who needs it."
+  - "Which habit are you building this week?"
+
+first_comment:
+  enabled: false
+  content: "practice_prompt"
+
+# ---------- Hashtags ----------
+hashtags_count: 5
+fixed_hashtags: ["#TheDisciplineCode"]
+hashtag_style: "1 branded + 2 broad (#Discipline #Motivation) + 2 niche-for-today"
+
+# ---------- Image ----------
+image_style: "black and white pencil sketch illustration, detailed crosshatching, warm nostalgic sketchbook feel, cinematic composition, no text in image, 4:5 portrait"
+image_rules:
+  - "Always end the prompt with: no text, no letters, no watermark, no logo."
+  - "Prefer symbolic scenes and objects over close-up human faces (AI faces often look odd)."
+  - "Keep a consistent black, white and gold palette from brand_colors."
+  - "Leave clean empty space (top third or centre) for the overlay text."
+image_size: [1080, 1350]
+
+overlay_title: true
+overlay:
+  text_field: "overlay_text"
+  font: "assets/fonts/Poppins-Bold.ttf"
+  max_lines: 3
+  text_color: "#FFFFFF"
+  bar_color: "#111111"
+  bar_opacity: 0.82
+  watermark: true
+
+# ---------- Quality control ----------
+quality:
+  self_review: false
+  max_regenerations: 4
+  rules:
+    - "Never invent quotes, statistics or studies."
+    - "No medical, financial or mental-health promises."
+    - "Original writing only; do not copy another page, book or creator."
+    - "Practical advice only — no vague hype."
+
+# ---------- Posting ----------
+post_time: "20:00"
+post_times:
+  - "07:00"    # morning routine
+  - "13:00"    # lunch break
+  - "20:00"    # evening reflection
+extra_post_times: []
+timezone: "Asia/Karachi"
+max_posts_per_day: 3
+test_window_weeks: 2

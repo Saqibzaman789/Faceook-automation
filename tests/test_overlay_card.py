@@ -58,6 +58,25 @@ def test_plain_text_still_renders():
     assert all(b.text for b in blocks)
 
 
+def test_parse_product_labels():
+    blocks = _parse_blocks(
+        "PRODUCT: The Everyday Shirt\nPRICE: DM for price\n"
+        "DETAILS: Cotton, navy, S to XL\nHOW TO ORDER: DM us",
+        "product_showcase",
+    )
+    assert [b.kind for b in blocks] == ["bigword", "label", "label", "label"]
+
+
+def test_config_card_template_overrides_builtin(tmp_path):
+    from src.content import _card_template
+
+    cfg = _cfg(tmp_path)
+    cfg.card_templates = {"product_showcase": "PRODUCT: <name>\nPRICE: <price>"}
+    assert _card_template("product_showcase", cfg).startswith("PRODUCT:")
+    # Unknown formats still get the safe fallback.
+    assert "KEY:" in _card_template("not_a_format", cfg)
+
+
 @pytest.mark.parametrize(
     "fmt,description",
     [

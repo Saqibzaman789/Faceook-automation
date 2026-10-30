@@ -1,0 +1,157 @@
+# =====================================================================
+# Swabi Neelam Ghar - config.yaml
+# Niche: local buy & sell (featured items, deals, buying tips)
+# =====================================================================
+
+# ---------- Brand ----------
+page_name: "Swabi Neelam Ghar"
+page_url: ""                       # apna Facebook page URL yahan lagayein
+tagline: "Buy smart. Sell easy. Local deals, real value."
+brand_colors: ["#0F766E", "#F59E0B", "#FFFFFF"]   # teal, amber, white
+watermark_text: "Swabi Neelam Ghar"
+
+# ---------- Audience & voice ----------
+niche: "local buy and sell: featured items, deals and smart buying tips"
+audience: "people in Swabi and nearby areas looking to buy or sell everyday items"
+level: ""
+language: "english"
+roman_urdu_hint: false
+tone: "helpful, honest, local and straightforward"
+avoid_topics: ["politics", "religion", "medical claims", "financial promises", "real celebrity names"]
+
+# ---------- Content strategy ----------
+content_pillars:
+  - "featured items"
+  - "deals"
+  - "buying tips"
+  - "categories"
+  - "local pickup"
+
+series:
+  "featured items": "Featured Item"
+  "deals": "Deal of the Day"
+  "buying tips": "Buy Smart"
+  "categories": "Category Spotlight"
+  "local pickup": "Local Pickup"
+
+weekly_plan:
+  monday:    { pillar: "featured items", format: "item_listing" }
+  tuesday:   { pillar: "deals",          format: "deal" }
+  wednesday: { pillar: "buying tips",    format: "buying_tip" }
+  thursday:  { pillar: "categories",     format: "category_showcase" }
+  friday:    { pillar: "featured items", format: "item_listing" }
+  saturday:  { pillar: "deals",          format: "deal" }
+  sunday:    { pillar: "local pickup",   format: "buying_tip" }
+
+formats:
+  item_listing:
+    structure: "One featured item with condition, price (or 'DM for price'), location and contact. Never invent stock or condition."
+  deal:
+    structure: "One clear deal with what is included, price (or 'DM for price') and validity. If there is no real deal, use a general 'DM for today's price' post."
+  buying_tip:
+    structure: "One practical buying or selling tip, why it matters, and one action."
+  category_showcase:
+    structure: "One category with example items and how to order or ask for pictures."
+
+# Exact text printed on the image card. Labels are parsed by src/overlay.py.
+card_templates:
+  item_listing: |
+    ITEM: <item name>
+    CONDITION: <new / used / like new>
+    PRICE: <price or "DM for price">
+    LOCATION: <area>
+    CONTACT: <DM or WhatsApp>
+  deal: |
+    DEAL: <offer, max 10 words>
+    INCLUDES: <what is included>
+    PRICE: <price or "DM for price">
+    VALID: <until / while stocks last>
+  buying_tip: |
+    KEY: <tip, max 10 words>
+    WHY: <reason, max 12 words>
+    TIP: <one action>
+  category_showcase: |
+    CATEGORY: <category name>
+    INCLUDES: <example items>
+    TIP: <how to order or ask for pictures>
+
+# ---------- Hooks ----------
+hook_patterns:
+  - "Looking for a good deal?"
+  - "Selling fast in Swabi."
+  - "Before you buy, read this."
+  - "Local pickup, no delivery wait."
+  - "New items added today."
+  - "Fair price. Honest condition."
+hook_rules:
+  - "Maximum 12 words. No fake urgency."
+  - "Never promise a price, condition or stock level that is not confirmed."
+
+# ---------- Caption rules ----------
+caption_rules:
+  length_words: [30, 130]
+  structure: "hook, 1 blank line, 2-3 lines of details, 1 blank line, call to action"
+  use_emojis: "max 3, only where they help"
+  banned_phrases:
+    - "like if you agree"
+    - "like and share"
+    - "share to get"
+    - "tag a friend"
+    - "tag 3 friends"
+    - "comment yes"
+    - "type amen"
+
+cta_options:
+  - "DM for price and pictures."
+  - "Message us to reserve."
+  - "Comment 'INFO' for details."
+  - "Follow Swabi Neelam Ghar for daily deals."
+  - "Share with someone who needs it."
+
+first_comment:
+  enabled: false
+  content: "practice_prompt"
+
+# ---------- Hashtags ----------
+hashtags_count: 5
+fixed_hashtags: ["#SwabiNeelamGhar"]
+hashtag_style: "1 branded + 2 broad (#BuyAndSell #Swabi) + 2 niche-for-today"
+
+# ---------- Image ----------
+image_style: "clean local marketplace poster background, simple, trustworthy, no text in image, 4:5 portrait"
+image_rules:
+  - "Always end the prompt with: no text, no letters, no watermark, no logo."
+  - "Do not show a specific branded product or a fake logo."
+  - "Use a clean background that matches brand_colors."
+  - "Leave clean empty space for the overlay text."
+image_size: [1080, 1350]
+
+overlay_title: true
+overlay:
+  text_field: "overlay_text"
+  font: "assets/fonts/Poppins-Bold.ttf"
+  max_lines: 3
+  text_color: "#FFFFFF"
+  bar_color: "#0F766E"
+  bar_opacity: 0.85
+  watermark: true
+
+# ---------- Quality control ----------
+quality:
+  self_review: false
+  max_regenerations: 4
+  rules:
+    - "Never invent prices, condition, stock, delivery times or seller details."
+    - "If a price or detail is unknown, write 'DM for price' or 'DM for details'."
+    - "No fake testimonials and no false urgency."
+    - "Keep every claim honest and local."
+
+# ---------- Posting ----------
+post_time: "18:00"
+post_times:
+  - "10:00"    # morning
+  - "18:00"    # evening
+extra_post_times: []
+timezone: "Asia/Karachi"
+max_posts_per_day: 2
+test_window_weeks: 2

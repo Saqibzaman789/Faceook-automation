@@ -76,6 +76,29 @@ def slot_ts(hhmm: str, tz: str, day: date) -> int | None:
     return int(t.timestamp())
 
 
+def plan_slots(times: list[str], tz: str, today: date, days: int) -> list[tuple[int, date, int]]:
+    """Return ``(timestamp, target_date, slot_index)`` for the next N days.
+
+    Past slots on day 0 roll to tomorrow (so an early 08:00 slot is never
+    lost), while future days use their own date. The target date is returned
+    explicitly so callers use the correct folder and weekday plan.
+    """
+    out: list[tuple[int, date, int]] = []
+    seen: set[int] = set()
+    for offset in range(days):
+        day = today + timedelta(days=offset)
+        for slot_index, slot in enumerate(times):
+            ts = slot_ts(slot, tz, day)
+            if ts is None and offset == 0:
+                ts = slot_ts(slot, tz, day + timedelta(days=1))
+            if ts is None or ts in seen:
+                continue
+            seen.add(ts)
+            target = datetime.fromtimestamp(ts, ZoneInfo(tz)).date()
+            out.append((ts, target, slot_index))
+    return out
+
+
 def _today(cfg: Config) -> date:
     return datetime.now(ZoneInfo(cfg.timezone)).date()
 
@@ -410,6 +433,7 @@ def cmd_schedule_week(args) -> int:
                 cfg, target.toordinal(), target.isoformat(), out_dir
             )
             res = publish_row(cfg, record, schedule_ts=ts)
+            existing.add(ts)
             print(f"[{offset + 1}/7] {when:%Y-%m-%d %H:%M} -> post_id={res['post_id']} :: {record['topic']}")
         except (ContentError, ImageError, LLMError) as e:
             failures += 1
@@ -440,44 +464,38 @@ def cmd_schedule_days(args) -> int:
     existing = db.scheduled_timestamps()
     failures = 0
     made = 0
-    for offset in range(days):
-        day = today + timedelta(days=offset)
-        for slot_index, slot in enumerate(times):
-            ts = slot_ts(slot, cfg.timezone, day)
-            if ts is None:
-                # Slot already passed today: leave it empty instead of
-                # pushing it to tomorrow (that would pre-fill the next day
-                # with today's weekday plan and wrong output folder).
-                continue
-            if ts in existing:
-                when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
-                print(f"{when:%Y-%m-%d %H:%M} -> already scheduled, skipping")
-                continue
-            out_dir = _out_dir(cfg, day)
-            try:
-                record = generate_draft(
-                    cfg, day.toordinal(), day.isoformat(), out_dir, slot_index
-                )
-                res = publish_row(cfg, record, schedule_ts=ts)
-            except (ContentError, ImageError, LLMError) as e:
-                failures += 1
-                log.error("Slot %s (%s) generation failed: %s", slot, day, e)
-                time.sleep(12)
-                continue
-            except FacebookError as e:
-                failures += 1
-                log.error("Slot %s (%s) publish failed: %s", slot, day, e)
-                if e.is_token_error:
-                    return EXIT_TOKEN
-                if e.is_blocked:
-                    print("Facebook blocked posting (code 368). Stop automation for 24-48h.")
-                    return EXIT_FB
-                time.sleep(12)
-                continue
-            made += 1
+    for ts, target, slot_index in plan_slots(times, cfg.timezone, today, days):
+        slot = times[slot_index]
+        if ts in existing:
             when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
-            print(f"{when:%Y-%m-%d %H:%M} -> post_id={res['post_id']} :: {record['topic']}")
-            time.sleep(12)  # respect Gemini free-tier per-minute quota (5 req/min)
+            print(f"{when:%Y-%m-%d %H:%M} -> already scheduled, skipping")
+            continue
+        out_dir = _out_dir(cfg, target)
+        try:
+            record = generate_draft(
+                cfg, target.toordinal(), target.isoformat(), out_dir, slot_index
+            )
+            res = publish_row(cfg, record, schedule_ts=ts)
+            existing.add(ts)
+        except (ContentError, ImageError, LLMError) as e:
+            failures += 1
+            log.error("Slot %s (%s) generation failed: %s", slot, target, e)
+            time.sleep(12)
+            continue
+        except FacebookError as e:
+            failures += 1
+            log.error("Slot %s (%s) publish failed: %s", slot, target, e)
+            if e.is_token_error:
+                return EXIT_TOKEN
+            if e.is_blocked:
+                print("Facebook blocked posting (code 368). Stop automation for 24-48h.")
+                return EXIT_FB
+            time.sleep(12)
+            continue
+        made += 1
+        when = datetime.fromtimestamp(ts, ZoneInfo(cfg.timezone))
+        print(f"{when:%Y-%m-%d %H:%M} -> post_id={res['post_id']} :: {record['topic']}")
+        time.sleep(12)  # respect Gemini free-tier per-minute quota (5 req/min)
     print(f"\nScheduled {made} post(s) across {days} day(s).")
     return EXIT_OK if failures == 0 else EXIT_FB
 
@@ -602,31 +620,43 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="site folder name under sites/ (default: root single-page setup)",
     )
+    # Also allow --site after the command, e.g. `main.py generate --site page2`.
+    site_opt = argparse.ArgumentParser(add_help=False)
+    site_opt.add_argument(
+        "--site",
+        default=argparse.SUPPRESS,
+        help="site folder name under sites/ (default: root single-page setup)",
+    )
     sub = p.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("check-token", help="Validate the Page token")
+    sub.add_parser("check-token", parents=[site_opt], help="Validate the Page token")
 
-    sub.add_parser("generate", help="Generate content + image as a draft")
-    sub.add_parser("list", help="List the last 20 posts")
+    sub.add_parser("generate", parents=[site_opt], help="Generate content + image as a draft")
+    sub.add_parser("list", parents=[site_opt], help="List the last 20 posts")
 
-    pub = sub.add_parser("publish", help="Publish a saved draft now")
+    pub = sub.add_parser("publish", parents=[site_opt], help="Publish a saved draft now")
     pub.add_argument("--id", type=int, required=True)
     pub.add_argument("--test-unpublished", action="store_true")
 
-    run = sub.add_parser("run", help="generate -> (approval) -> publish now")
+    run = sub.add_parser("run", parents=[site_opt], help="generate -> (approval) -> publish now")
     run.add_argument("--dry-run", action="store_true", help="generate but post nothing")
     run.add_argument("--test-unpublished", action="store_true", help="post as unpublished (admins only)")
     run.add_argument("--yes", action="store_true", help="skip the approval prompt")
     run.add_argument("--no-open", action="store_true", help="do not open the image viewer for approval")
 
-    sub.add_parser("schedule-week", help="Generate 7 posts and schedule them on Facebook")
+    sub.add_parser(
+        "schedule-week", parents=[site_opt],
+        help="Generate 7 posts and schedule them on Facebook",
+    )
     sd = sub.add_parser(
         "schedule-days",
+        parents=[site_opt],
         help="Schedule posts at best times for the next N days (uses post_times)",
     )
     sd.add_argument("--days", type=int, default=1, help="number of days to schedule (default 1)")
     rf = sub.add_parser(
         "refresh",
+        parents=[site_opt],
         help="Delete OUR upcoming scheduled posts and reschedule fresh ones (same times)",
     )
     rf.add_argument("--days", type=int, default=7, help="days ahead to replace (default 7)")

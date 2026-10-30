@@ -90,6 +90,6 @@ if [ -z "$cmd" ]; then
 else
   case "$cmd" in
     help|-h|--help) show_help ;;
-    *) run "$cmd"; exit $? ;;
+    *) shift; run "$cmd" "$@"; exit $? ;;
   esac
 fi

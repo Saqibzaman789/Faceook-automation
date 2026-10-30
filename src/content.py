@@ -106,14 +106,14 @@ SCHEMA_HINT = """{
   "format": "string, today's format name (may be empty)",
   "image_prompt": "string, 40-120 words, English, ends with: no text, no watermark, no logo",
   "title": "string, max 70 chars",
-  "overlay_text": "string, the key phrase to learn, max 10 words (short, scannable)",
+  "overlay_text": "string, the key phrase or headline for the image, max 10 words (short, scannable)",
   "hook": "string, first line, max 120 chars, makes people stop scrolling",
   "caption": "string, includes the hook as first line, ends with a CTA",
   "hashtags": ["#tag1", "#tag2"],
   "cta": "string",
   "practice_prompt": "string, a short question or the quiz answer for the first comment",
   "alt_text": "string, max 125 chars, describes the image",
-  "card_description": "string, the lesson text printed on the image as LABEL: value lines"
+  "card_description": "string, the text printed on the image as LABEL: value lines"
 }"""
 
 
@@ -157,7 +157,10 @@ EXAMPLE: <one natural example sentence>
 TIP: <one short practice tip>"""
 
 
-def _card_template(format_name: str | None) -> str:
+def _card_template(format_name: str | None, cfg: Config | None = None) -> str:
+    """Card layout for a format: site-specific templates win over built-ins."""
+    if format_name and cfg and format_name in (cfg.card_templates or {}):
+        return str(cfg.card_templates[format_name])
     if format_name and format_name in _CARD_TEMPLATES:
         return _CARD_TEMPLATES[format_name]
     return _CARD_FALLBACK
@@ -258,7 +261,7 @@ def build_system_prompt(
         "UPPERCASE LABEL lines in exactly this order (one line per label, no "
         "markdown, no emojis, no hashtags, no CTA):"
     )
-    lines.append(_card_template(format_name))
+    lines.append(_card_template(format_name, cfg))
     lines.append(
         "Keep card_description short enough to read on a phone: max 60 words "
         "in total, one idea per line. Never put the quiz answer on the card."
@@ -307,9 +310,8 @@ def build_system_prompt(
     )
     rules.append(
         "- TITLE RULE: the card title must be UNIQUE for this exact post and specific, "
-        "professional and memorable. NEVER write generic titles like '3 Common English "
-        "Mistakes', 'Week Recap' or 'Tip of the day'. Make the title match today's specific "
-        "lesson (e.g. a distinctive phrase, a single error being fixed, or a fresh angle)."
+        "professional and memorable. NEVER write generic titles like '3 Tips', "
+        "'Week Recap' or 'Tip of the day'. Make the title match today's specific post."
     )
     rules.append(
         "- FRESHNESS RULE: every post needs brand-new example sentences and wording. "
@@ -398,9 +400,10 @@ def _is_token_repeat(title: str, recent: list[str]) -> float:
 def _self_review(llm: LLMProvider, content: PostContent, cfg: Config) -> PostContent:
     """Optional second LLM pass: fix grammar/naturalness, keep the same JSON."""
     system = (
-        "You are a meticulous English editor. Re-check the JSON post for grammar, "
-        "spelling, natural wording and correct examples. Fix any issues. Keep the same "
-        "keys and the same JSON schema. Return ONLY the corrected JSON, no extra text."
+        "You are a meticulous editor. Re-check the JSON post for factual accuracy, "
+        "grammar, spelling, natural wording and correct examples. Fix any issues. "
+        "Keep the same keys and the same JSON schema. Return ONLY the corrected JSON, "
+        "no extra text."
     )
     try:
         raw = llm.generate(system, json.dumps(content.model_dump(), ensure_ascii=False))

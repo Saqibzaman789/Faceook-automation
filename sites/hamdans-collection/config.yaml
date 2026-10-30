@@ -1,0 +1,170 @@
+# =====================================================================
+# Hamdan's Collection - config.yaml
+# Niche: clothing and accessories (new arrivals, styling, offers)
+# =====================================================================
+
+# ---------- Brand ----------
+page_name: "Hamdan's Collection"
+page_url: ""                       # apna Facebook page URL yahan lagayein
+tagline: "Style that speaks before you do."
+brand_colors: ["#111827", "#C9A227", "#FFFFFF"]   # charcoal, gold, white
+watermark_text: "Hamdan's Collection"
+
+# ---------- Audience & voice ----------
+niche: "clothing and accessories: new arrivals, styling tips and special offers"
+audience: "men and women looking for affordable, stylish clothing"
+level: ""
+language: "english"
+roman_urdu_hint: false
+tone: "confident, friendly, premium but simple"
+avoid_topics: ["politics", "religion", "medical claims", "financial promises", "real celebrity names"]
+
+# ---------- Content strategy ----------
+content_pillars:
+  - "new arrivals"
+  - "styling tips"
+  - "special offers"
+  - "product care"
+  - "customer love"
+
+series:
+  "new arrivals": "New Arrival"
+  "styling tips": "Style Tip"
+  "special offers": "Special Offer"
+  "product care": "Care Guide"
+  "customer love": "Customer Love"
+
+weekly_plan:
+  monday:    { pillar: "new arrivals",   format: "product_showcase" }
+  tuesday:   { pillar: "styling tips",   format: "styling_tip" }
+  wednesday: { pillar: "special offers", format: "offer" }
+  thursday:  { pillar: "product care",   format: "care_tip" }
+  friday:    { pillar: "new arrivals",   format: "new_arrival" }
+  saturday:  { pillar: "special offers", format: "offer" }
+  sunday:    { pillar: "customer love",  format: "testimonial" }
+
+formats:
+  product_showcase:
+    structure: "Show one product with price (or 'DM for price'), details and how to order. Never invent stock or discounts."
+  new_arrival:
+    structure: "Announce one new arrival with color/size/fabric details, price (or 'DM for price') and how to order."
+  offer:
+    structure: "One clear offer with what is included, validity and how to order. If there is no real offer, write a general 'DM for current price' post instead."
+  styling_tip:
+    structure: "One practical styling tip, why it works, and how to wear it."
+  care_tip:
+    structure: "One product-care tip, why it matters, and how to do it."
+  testimonial:
+    structure: "A short generic customer-love message. Do not invent a named customer or a fake review."
+
+# Exact text printed on the image card. Labels are parsed by src/overlay.py.
+card_templates:
+  product_showcase: |
+    PRODUCT: <product name>
+    PRICE: <price or "DM for price">
+    DETAILS: <fabric / color / size>
+    HOW TO ORDER: <DM or WhatsApp>
+  new_arrival: |
+    NEW: <product name>
+    DETAILS: <color / size / fabric>
+    PRICE: <price or "DM for price">
+    HOW TO ORDER: <DM or WhatsApp>
+  offer: |
+    OFFER: <discount or deal>
+    DETAILS: <what is included>
+    VALID: <date or while stocks last>
+    HOW TO ORDER: <DM or WhatsApp>
+  styling_tip: |
+    KEY: <styling tip, max 10 words>
+    WHY: <why it works, max 12 words>
+    TIP: <how to wear it>
+  care_tip: |
+    KEY: <care tip, max 10 words>
+    WHY: <why it matters, max 12 words>
+    STEP: <how to do it>
+  testimonial: |
+    KEY: <short customer-love message>
+    PRODUCT: <item name or category>
+    TIP: <order info>
+
+# ---------- Hooks ----------
+hook_patterns:
+  - "New drop just landed."
+  - "This outfit costs less than you think."
+  - "3 ways to style one piece."
+  - "Before you buy, check this."
+  - "Limited stock. Real quality."
+  - "Your next favourite outfit is here."
+hook_rules:
+  - "Maximum 12 words. No fake urgency or fake discounts."
+  - "Never promise a price or stock level that is not confirmed."
+
+# ---------- Caption rules ----------
+caption_rules:
+  length_words: [30, 130]
+  structure: "hook, 1 blank line, 2-3 lines of details, 1 blank line, call to action"
+  use_emojis: "max 3, only where they help"
+  banned_phrases:
+    - "like if you agree"
+    - "like and share"
+    - "share to get"
+    - "tag a friend"
+    - "tag 3 friends"
+    - "comment yes"
+    - "type amen"
+
+cta_options:
+  - "DM to order."
+  - "Message us for sizes and colors."
+  - "Save this for your next outfit."
+  - "Follow Hamdan's Collection for new arrivals."
+  - "Comment 'INFO' for details."
+
+first_comment:
+  enabled: false
+  content: "practice_prompt"
+
+# ---------- Hashtags ----------
+hashtags_count: 5
+fixed_hashtags: ["#HamdansCollection"]
+hashtag_style: "1 branded + 2 broad (#Fashion #Style) + 2 niche-for-today"
+
+# ---------- Image ----------
+image_style: "clean premium product poster background, soft studio lighting, minimal, no text in image, 4:5 portrait"
+image_rules:
+  - "Always end the prompt with: no text, no letters, no watermark, no logo."
+  - "Do not show a specific branded product or a fake logo."
+  - "Use a clean background that matches brand_colors."
+  - "Leave clean empty space for the overlay text."
+image_size: [1080, 1350]
+
+overlay_title: true
+overlay:
+  text_field: "overlay_text"
+  font: "assets/fonts/Poppins-Bold.ttf"
+  max_lines: 3
+  text_color: "#FFFFFF"
+  bar_color: "#111827"
+  bar_opacity: 0.85
+  watermark: true
+
+# ---------- Quality control ----------
+quality:
+  self_review: false
+  max_regenerations: 4
+  rules:
+    - "Never invent prices, discounts, stock, delivery times or customer reviews."
+    - "If a price or detail is unknown, write 'DM for price' or 'DM for details'."
+    - "No fake urgency and no false claims about quality."
+    - "Do not use real celebrity names or copied brand logos."
+
+# ---------- Posting ----------
+post_time: "17:00"
+post_times:
+  - "11:00"    # late morning
+  - "17:00"    # evening
+  - "21:00"    # night scroll
+extra_post_times: []
+timezone: "Asia/Karachi"
+max_posts_per_day: 3
+test_window_weeks: 2
