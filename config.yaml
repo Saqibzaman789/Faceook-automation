@@ -1,171 +1,860 @@
-# =====================================================================
-# Fluent Path - config.yaml  (v2, growth-focused)
-# Page: https://www.facebook.com/profile.php?id=61594712979297
-#
-# NOTE FOR THE CODING AGENT (OpenCode):
-# This v2 file adds new keys on top of the original spec. Update src/config.py,
-# src/content.py (prompt + pydantic schema), src/overlay.py and src/facebook.py
-# so ALL keys below are loaded and used. New JSON output fields required:
-#   overlay_text, practice_prompt, series, format
-# Keep backward compatibility: missing optional keys must fall back to defaults.
-# =====================================================================
 
-# ---------- Brand ----------
-page_name: "Fluent Path"
-page_url: "https://www.facebook.com/profile.php?id=61594712979297"
-tagline: "Speak English with confidence, one small step a day."
-brand_colors: ["#1E3A8A", "#FACC15", "#FFFFFF"]   # deep blue, warm yellow, white
-watermark_text: "Fluent Path"                      # small, bottom corner of every image
+# ============================================================
+# FLUENT PATH — MASTER CONFIGURATION
+# Version: 4.0 Professional Growth Edition
+# Platform: Facebook Educational Content Automation
+# ============================================================
 
-# ---------- Audience & voice ----------
-niche: "English learning and spoken English tips"
-audience: "Pakistani students and young professionals who want to speak fluent English"
-level: "beginner to intermediate (A2-B2)"
-language: "english"
-roman_urdu_hint: false        # set true to add ONE short Roman Urdu meaning line; test it for 2 weeks
-tone: "friendly, simple, encouraging, short sentences"
-avoid_topics: ["politics", "religion", "medical claims", "sectarian content", "real celebrity names"]
+brand:
+  name: "Fluent Path"
+  tagline: "Learn English. Challenge Yourself. Speak with Confidence."
+  secondary_tagline: "Build your English skills, one question at a time."
+  platform: "Facebook"
+  page_url: "https://www.facebook.com/profile.php?id=61594712979297"
+  watermark: "Fluent Path"
+  watermark_position: "bottom_center"
+  watermark_opacity: 0.85
 
-# ---------- Content strategy ----------
-content_pillars:
-  - "daily English phrases"
-  - "common mistakes"
-  - "vocabulary building"
-  - "grammar tips"
-  - "speaking practice"
+  colors:
+    primary: "#1877E8"
+    secondary: "#111111"
+    accent: "#E5253B"
+    success: "#28C840"
+    background: "#FFFFFF"
+    text: "#111111"
+    muted: "#777777"
+    navy: "#0B1F44"
+    light_blue: "#EAF3FF"
 
-# Named series = recognisable brand. Use the series name in the title when relevant.
+  fonts:
+    heading: "Poppins-Bold"
+    body: "Poppins-Regular"
+    question: "Poppins-SemiBold"
+
+# ============================================================
+# AUDIENCE
+# ============================================================
+
+audience:
+  target:
+    - "Pakistani students"
+    - "English beginners"
+    - "Intermediate learners"
+    - "English language learners worldwide"
+
+  english_levels: ["A1", "A2", "B1", "B2"]
+  language: "English"
+
+  tone:
+    - "Friendly"
+    - "Professional"
+    - "Educational"
+    - "Encouraging"
+    - "Simple"
+    - "Interactive"
+
+  avoid:
+    - "Politics"
+    - "Religious controversies"
+    - "Sectarian content"
+    - "Medical claims"
+    - "Misleading information"
+    - "Fake statistics"
+    - "Clickbait promises"
+
+# ============================================================
+# CONTENT STRATEGY
+# ============================================================
+
+content:
+  niche: "English Learning and Interactive Quizzes"
+
+  pillars:
+    - "Synonyms Quiz"
+    - "Antonyms Quiz"
+    - "Daily Vocabulary"
+    - "Grammar Challenge"
+    - "Spelling Challenge"
+    - "Fill in the Blanks"
+    - "Correct Sentence Challenge"
+    - "Confusing English Words"
+    - "One Word Substitution"
+    - "Daily English Test"
+    - "English General Knowledge"
+    - "Common English Mistakes"
+
+  objectives:
+    - "Increase meaningful comments"
+    - "Encourage daily learning"
+    - "Improve audience retention"
+    - "Build returning viewers"
+    - "Increase organic reach"
+    - "Create a recognizable brand"
+    - "Grow followers naturally"
+
+  originality:
+    enabled: true
+    rule: "Create original questions and explanations."
+    avoid_copying: true
+    avoid_repeating_recent_questions: true
+
+# ============================================================
+# DAILY CONTENT SERIES
+# ============================================================
+
 series:
-  "common mistakes": "Say It Right"
-  "vocabulary building": "Word Power"
-  "grammar tips": "Grammar in 30 Seconds"
-  "speaking practice": "Speak Today"
-  "daily English phrases": "Phrase of the Day"
+  synonyms: "Synonym Challenge"
+  antonyms: "Antonym Challenge"
+  vocabulary: "Vocabulary Challenge"
+  grammar: "Grammar Challenge"
+  spelling: "Spelling Challenge"
+  fill_blank: "Complete the Sentence"
+  daily_test: "Daily English Test"
+  confusing_words: "Don't Confuse These Words"
+  one_word: "One Word Challenge"
+  sentence_correction: "Fix the Sentence"
+  mixed_test: "Weekly English Challenge"
 
-# What each weekday posts (used instead of simple rotation)
+# ============================================================
+# WEEKLY CONTENT CALENDAR
+# ============================================================
+
 weekly_plan:
-  monday:    { pillar: "common mistakes",       format: "wrong_vs_right" }
-  tuesday:   { pillar: "vocabulary building",   format: "word_card" }
-  wednesday: { pillar: "grammar tips",          format: "grammar_30s" }
-  thursday:  { pillar: "daily English phrases", format: "quiz_fill_blank" }
-  friday:    { pillar: "speaking practice",     format: "speaking_challenge" }
-  saturday:  { pillar: "daily English phrases", format: "phrase_card" }
-  sunday:    { pillar: "common mistakes",       format: "weekly_recap" }
+
+  monday:
+    topic: "Synonyms Quiz"
+    format: "multiple_choice"
+    difficulty: "mixed"
+
+  tuesday:
+    topic: "Antonyms Quiz"
+    format: "multiple_choice"
+    difficulty: "mixed"
+
+  wednesday:
+    topic: "Vocabulary Challenge"
+    format: "vocabulary_quiz"
+    difficulty: "mixed"
+
+  thursday:
+    topic: "Grammar Challenge"
+    format: "grammar_quiz"
+    difficulty: "mixed"
+
+  friday:
+    topic: "Spelling Challenge"
+    format: "spelling_quiz"
+    difficulty: "mixed"
+
+  saturday:
+    topic: "Complete the Sentence"
+    format: "fill_blank"
+    difficulty: "mixed"
+
+  sunday:
+    topic: "Weekly English Test"
+    format: "mixed_quiz"
+    difficulty: "easy_medium_hard"
+
+# ============================================================
+# QUIZ ENGINE
+# ============================================================
+
+quiz:
+  enabled: true
+
+  questions_per_post: 5
+  options_per_question: 3
+
+  option_labels:
+    - "A"
+    - "B"
+    - "C"
+
+  difficulty_distribution:
+    easy: 2
+    medium: 2
+    hard: 1
+
+  randomize_questions: true
+  randomize_options: true
+  show_correct_answer_on_image: false
+  reveal_answers_in_first_comment: true
+
+  question_rules:
+    - "Every question must have exactly three options."
+    - "Only one option can be correct."
+    - "Options must be grammatically and logically relevant."
+    - "Questions must be clear and easy to understand."
+    - "Avoid duplicate questions."
+    - "Use natural English."
+    - "Never use ambiguous questions."
+    - "Verify every answer before publishing."
+    - "Provide a short educational explanation."
+    - "Use original questions."
+
+  difficulty:
+    easy: "Common words and simple concepts."
+    medium: "Everyday English and practical grammar."
+    hard: "Challenging vocabulary and advanced usage."
+
+# ============================================================
+# QUIZ FORMATS
+# ============================================================
 
 formats:
-  wrong_vs_right:
-    structure: "Show 1 common mistake, the correct version, and a 1-line reason. Add 1 extra example sentence."
-  word_card:
-    structure: "1 useful word: meaning in simple English, 2 example sentences, 1 synonym. Everyday words only (no rare vocabulary)."
-  grammar_30s:
-    structure: "1 grammar rule in 3 short lines, 2 examples, 1 common trap."
-  quiz_fill_blank:
-    structure: "1 fill-in-the-blank question with 3 options (A/B/C) in the caption. Put the answer in the FIRST COMMENT, not the caption."
-  speaking_challenge:
-    structure: "A 20-second speaking task (e.g. introduce yourself using 3 given phrases). Give a sample answer."
-  phrase_card:
-    structure: "1 natural spoken phrase, when to use it, 2 example dialogues of 2 lines each."
-  weekly_recap:
-    recap: true
-    structure: "Weekly recap: use ONLY the assigned angle for this week's angle (given below). Never produce a generic '3 mistakes' list."
-    angles:
-      - "Teach the single most useful phrase of the week in depth (meaning, when to use it, 2 examples)."
-      - "Take ONE tricky mistake and explain the wrong vs right version with 2 examples. Do not list three."
-      - "Write a 3-question quick quiz (different questions, not all about one mistake)."
-      - "Give a 20-second speaking recap challenge with 3 sample sentences to repeat."
-      - "Compare two similar words/phrases learners mix up this week (e.g. say vs tell)."
-      - "Share the week's best tip as a mini story + one example sentence."
-      - "List 5 quick wins with one short example each (mix of vocabulary, grammar and speaking)."
 
-# ---------- Hooks (first line decides if people stop scrolling) ----------
-hook_patterns:
-  - "Stop saying '{wrong}'. Say '{right}' instead."
-  - "90% of learners make this mistake in English."
-  - "Can you spot the mistake in this sentence?"
-  - "Learn this phrase in 10 seconds."
-  - "Sound more fluent with this one phrase."
-  - "You've probably been saying this wrong."
-hook_rules:
-  - "Maximum 12 words. Concrete and specific, no vague promises."
-  - "Never use clickbait that the post does not deliver."
+  multiple_choice:
+    questions: 5
+    structure: "Five independent questions with three options each."
+    explanation: true
 
-# ---------- Caption rules ----------
-caption_rules:
-  length_words: [35, 160]           # relaxed so short formats (recap) don't waste LLM retries
-  structure: "hook, 1 blank line, short lesson (max 6 short lines), 1 blank line, call to action"
-  use_emojis: "max 3, only where they help (checkmark, cross, light bulb)"
-  banned_phrases:      # Facebook demotes 'engagement bait' - never use these
-    - "like if you agree"
-    - "like and share"
-    - "share to get"
-    - "tag a friend"
-    - "tag 3 friends"
-    - "comment yes"
-    - "type amen"
-    - "share this or"
+  vocabulary_quiz:
+    questions: 5
+    structure: "Word meaning questions with three choices."
+    example_sentence: true
+    explanation: true
 
-cta_options:
-  - "Save this post and practice tomorrow."
-  - "Follow Fluent Path for one English tip every day."
-  - "Write your own example sentence in the comments."
-  - "Which one did you choose? Tell us below."
-  - "Send this to a friend who is learning English."
+  spelling_quiz:
+    questions: 5
+    structure: "Choose the correct spelling from three similar options."
+    explanation: true
 
-# First comment (adds a real conversation starter; answers for quizzes go here)
-# NOTE: needs the 'pages_manage_engagement' permission on the token.
-# Off until the token is regenerated WITH that permission (else every post logs
-# a harmless but noisy "Permissions error"). Set enabled back to true after.
-first_comment:
-  enabled: false
-  content: "practice_prompt"    # LLM field: a short question or the quiz answer
+  grammar_quiz:
+    questions: 5
+    structure: "Grammar questions based on practical everyday English."
+    explanation: true
 
-# ---------- Hashtags ----------
-hashtags_count: 5                          # 3-6 is enough on Facebook
-fixed_hashtags: ["#FluentPath"]            # always included, counts toward the total
-hashtag_style: "1 branded + 2 broad (#LearnEnglish #SpokenEnglish) + 2 niche-for-today"
+  fill_blank:
+    questions: 5
+    structure: "Complete sentences using the correct word."
+    explanation: true
 
-# ---------- Image ----------
-image_style: "clean modern educational poster, soft lighting, minimal, no text in image, 4:5 portrait"
-image_rules:
-  - "Always end the prompt with: no text, no letters, no watermark, no logo."
-  - "Prefer illustrated or flat-design scenes and objects over close-up human faces (AI faces often look odd)."
-  - "Keep a consistent palette from brand_colors so the feed looks like one brand."
-  - "Leave clean empty space (top third or centre) for the overlay text."
-image_size: [1080, 1350]
+  mixed_quiz:
+    questions: 5
+    topics:
+      - "Vocabulary"
+      - "Synonyms"
+      - "Antonyms"
+      - "Grammar"
+      - "Spelling"
+    explanation: true
 
-# Text is added by Pillow, NOT by the AI model (AI text rendering is unreliable).
-overlay_title: true
-overlay:
-  text_field: "overlay_text"      # LLM field: the key phrase to learn, max 10 words
-  font: "assets/fonts/Poppins-Bold.ttf"   # put a free font file here (e.g. Google Fonts)
-  max_lines: 3
-  text_color: "#FFFFFF"
-  bar_color: "#1E3A8A"
-  bar_opacity: 0.80
-  watermark: true
+  confusing_words:
+    questions: 5
+    structure: "Teach the difference between commonly confused words."
+    examples: true
 
-# ---------- Quality control (an English page cannot afford English mistakes) ----------
-quality:
-  self_review: false          # OFF for 7/day + 20 requests/day free quota (each self_review doubles calls). Turn back on when posting <5/day.
-  max_regenerations: 4
+  sentence_correction:
+    questions: 5
+    structure: "Find and correct an incorrect English sentence."
+    explanation: true
+
+# ============================================================
+# VIRAL-STYLE HOOK GENERATOR
+# ============================================================
+
+hooks:
+  enabled: true
+  max_words: 12
+  style: "Short, curiosity-driven, natural and honest"
+
+  templates:
+    - "Can You Get All 5 Correct?"
+    - "Only True English Lovers Can Solve This!"
+    - "Test Your English in 15 Seconds!"
+    - "Don't Answer Before You Think!"
+    - "Can You Beat Today's Challenge?"
+    - "Most Learners Get Question 3 Wrong!"
+    - "How Strong Is Your English Vocabulary?"
+    - "One Question. Can You Solve It?"
+    - "Let's Test Your English Skills!"
+    - "Are You Ready for Today's English Test?"
+    - "Choose Carefully! Only One Answer Is Correct."
+    - "Prove Your English Skills Today!"
+
   rules:
-    - "Every English example must be grammatically correct and natural (how native speakers actually talk)."
-    - "Never invent fake rules or fake statistics."
-    - "Do not copy text from other pages, books or websites. Content must be original."
-    - "Use British or American spelling consistently (American by default)."
+    - "Hook must match the actual quiz."
+    - "Avoid false claims."
+    - "Avoid excessive clickbait."
+    - "Use simple English."
+    - "Create curiosity without misleading people."
 
-# ---------- Posting ----------
-post_time: "20:00"                 # Asia/Karachi
-# Best times for Pakistani students/young professionals (7 posts/day):
-post_times:
-  - "08:00"    # morning commute / before work
-  - "11:00"    # mid-morning break
-  - "13:00"    # lunch break
-  - "16:00"    # after classes / before evening
-  - "18:30"    # after work / evening scroll
-  - "20:00"    # prime evening
-  - "22:00"    # late night scroll
-extra_post_times: []
-timezone: "Asia/Karachi"
-max_posts_per_day: 7
-test_window_weeks: 2               # compare time slots / formats using insights before locking in
+# ============================================================
+# FACEBOOK CAPTION GENERATOR
+# ============================================================
+
+captions:
+  enabled: true
+  word_range:
+    min: 30
+    max: 80
+
+  structure:
+    - "Strong opening hook"
+    - "Short introduction"
+    - "Encourage viewers to attempt the quiz"
+    - "Natural call to action"
+
+  tone: "Friendly, educational and engaging"
+  emojis_max: 2
+
+  cta:
+    - "Write your answers in the comments."
+    - "How many did you get right?"
+    - "Challenge yourself and check your English."
+    - "Follow Fluent Path for daily English practice."
+    - "Save this quiz and practice again later."
+    - "Try all five questions!"
+
+  avoid:
+    - "Like if you agree"
+    - "Comment YES"
+    - "Tag 3 friends"
+    - "Share to get"
+    - "Fake engagement bait"
+    - "Unrelated calls to action"
+
+# ============================================================
+# FIRST COMMENT — ANSWER KEY
+# ============================================================
+
+first_comment:
+  enabled: true
+  reveal_answers: true
+  format: "answer_key_with_short_explanations"
+
+  template: |
+    ✅ ANSWER KEY
+
+    1. Correct answer: [Answer]
+       Explanation: [Short explanation]
+
+    2. Correct answer: [Answer]
+       Explanation: [Short explanation]
+
+    3. Correct answer: [Answer]
+       Explanation: [Short explanation]
+
+    4. Correct answer: [Answer]
+       Explanation: [Short explanation]
+
+    5. Correct answer: [Answer]
+       Explanation: [Short explanation]
+
+    Keep learning with Fluent Path!
+
+# ============================================================
+# HASHTAGS
+# ============================================================
+
+hashtags:
+  enabled: true
+  total: 5
+  fixed:
+    - "#FluentPath"
+
+  general:
+    - "#LearnEnglish"
+    - "#EnglishLearning"
+    - "#EnglishQuiz"
+    - "#DailyEnglish"
+
+  niche:
+
+    grammar_test:
+      - "#GrammarTest"
+      - "#EnglishGrammar"
+
+    general_knowledge:
+      - "#GeneralKnowledge"
+      - "#GKQuiz"
+
+    vocabulary_test:
+      - "#VocabularyTest"
+      - "#EnglishVocabulary"
+
+    synonyms:
+      - "#Synonyms"
+      - "#WordPower"
+
+    antonyms:
+      - "#Antonyms"
+      - "#EnglishWords"
+
+    spelling_challenge:
+      - "#SpellingChallenge"
+      - "#SpellCorrectly"
+
+    fill_in_the_blanks:
+      - "#FillInTheBlanks"
+      - "#EnglishPractice"
+
+    daily_english_test:
+      - "#DailyEnglish"
+      - "#EnglishQuiz"
+
+    sentence_correction:
+      - "#CorrectTheSentence"
+      - "#EnglishLearning"
+
+    find_the_mistake:
+      - "#EnglishMistakes"
+      - "#LearnEnglish"
+
+    confusing_words:
+      - "#ConfusingWords"
+      - "#VocabularyChallenge"
+
+    idioms_and_phrases:
+      - "#EnglishIdioms"
+      - "#IdiomsAndPhrases"
+
+    phrasal_verbs:
+      - "#PhrasalVerbs"
+      - "#EnglishSkills"
+
+    one_word_substitution:
+      - "#OneWordSubstitution"
+      - "#EnglishVocabulary"
+
+    prepositions_test:
+      - "#Prepositions"
+      - "#EnglishTest"
+
+    tenses_challenge:
+      - "#EnglishTenses"
+      - "#GrammarChallenge"
+
+    articles_test:
+      - "#ArticlesInEnglish"
+      - "#GrammarPractice"
+
+    pronunciation_challenge:
+      - "#EnglishPronunciation"
+      - "#SpeakEnglish"
+
+    picture_vocabulary:
+      - "#PictureQuiz"
+      - "#LearnEnglishWords"
+
+    english_brain_test:
+      - "#BrainChallenge"
+      - "#TestYourBrain"
+
+    word_scramble:
+      - "#WordScramble"
+      - "#WordPuzzle"
+
+    missing_letter:
+      - "#MissingLetters"
+      - "#EnglishPuzzle"
+
+    true_or_false:
+      - "#TrueOrFalse"
+      - "#QuickQuiz"
+
+    english_gk:
+      - "#EnglishGK"
+      - "#KnowledgeTest"
+
+    choose_the_correct_word:
+      - "#ChooseTheCorrectWord"
+      - "#EnglishChallenge"
+
+    sentence_completion:
+      - "#CompleteTheSentence"
+      - "#LearnEnglishDaily"
+
+    english_mcq:
+      - "#EnglishMCQ"
+      - "#QuizTime"
+
+    beginner_english:
+      - "#EnglishForBeginners"
+      - "#EasyEnglish"
+
+    advanced_english:
+      - "#AdvancedEnglish"
+      - "#EnglishMaster"
+
+  hashtag_rules:
+    - "Always include #FluentPath."
+    - "Use exactly 5 hashtags per post."
+    - "Select hashtags based on the actual quiz topic."
+    - "Use 2 broad English-learning hashtags."
+    - "Use 2 topic-specific hashtags."
+    - "Never use unrelated hashtags."
+    - "Rotate hashtags naturally."
+    - "Avoid spammy hashtag combinations."
+    - "Prioritize relevant hashtags over generic viral tags."
+
+
+  rules:
+    - "Use five relevant hashtags."
+    - "Always include #FluentPath."
+    - "Use hashtags related to the actual quiz."
+    - "Avoid irrelevant or spam hashtags."
+    - "Do not use the same hashtag combination every day."
+
+# ============================================================
+# IMAGE GENERATION
+# ============================================================
+
+image:
+  enabled: true
+
+  dimensions:
+    width: 1080
+    height: 1920
+
+  aspect_ratio: "9:16"
+
+  style:
+    - "Modern educational design"
+    - "Clean and premium"
+    - "Bright and friendly"
+    - "Professional typography"
+    - "Minimal clutter"
+    - "Mobile-first layout"
+    - "High readability"
+
+  background:
+    style: "soft blue gradient or clean white"
+    colors:
+      - "#1877E8"
+      - "#FFFFFF"
+      - "#EAF3FF"
+
+  illustration:
+    style: "flat vector with subtle depth"
+    use:
+      - "Books"
+      - "Pencils"
+      - "ABC letters"
+      - "Graduation cap"
+      - "Speech bubbles"
+      - "Educational symbols"
+
+    avoid:
+      - "Unnecessary faces"
+      - "Busy backgrounds"
+      - "Too many decorations"
+      - "Tiny text"
+      - "Random objects"
+
+  branding:
+    watermark: "Fluent Path"
+    position: "bottom_center"
+    visible: true
+
+  image_rules:
+    - "Keep the question highly readable."
+    - "Use a consistent brand identity."
+    - "Use blue for headings and highlights."
+    - "Use red for challenge elements."
+    - "Use green only for correct answer reveals."
+    - "Keep sufficient spacing."
+    - "Use high contrast."
+    - "Never overcrowd the design."
+    - "Do not include fake logos."
+
+  prompt_suffix:
+    "No text artifacts, no random letters, no watermark, no logo. Keep the background clean and professional."
+
+# ============================================================
+# QUIZ POST DESIGN
+# ============================================================
+
+quiz_design:
+  enabled: true
+  layout: "premium_white_worksheet"
+
+  header:
+    text: "DAILY ENGLISH CHALLENGE"
+    color: "#1877E8"
+
+  question:
+    font: "Poppins-SemiBold"
+    color: "#111111"
+    large: true
+
+  options:
+    layout: "three_rounded_cards"
+    labels: ["A", "B", "C"]
+    option_color: "#EAF3FF"
+    text_color: "#111111"
+
+  answer_reveal:
+    correct_color: "#28C840"
+    incorrect_color: "#E5253B"
+    show_on_main_image: false
+
+  footer:
+    text: "Comment Your Answer!"
+    brand: "Fluent Path"
+
+# ============================================================
+# REELS AUTOMATION
+# ============================================================
+
+reels:
+  enabled: true
+  mode: "reel_only"  # reel_only = 3 reels/day; "both" would also publish 3 photos
+  questions_per_reel: 5  # worksheet style scrolls the full 5-question list, like the reference
+
+  video:
+    width: 1080
+    height: 1920
+    fps: 30
+    max_duration: 90
+
+  voice:
+    enabled: true
+    provider: "gemini"
+    model: "gemini-3.8-flash-tts"
+    style: "English female, calm, clear and friendly"
+    pace: "slightly slow, professional"
+    fallback_voice: "Samantha"
+    fallback_rate: 180
+
+  audio:
+    background_music: false
+    background_volume: 0.0
+
+  reveal:
+    mode: "one_question_at_a_time"
+    question_pause: 2.0
+    thinking_pause: 4.0
+    answer_hold: 2.5
+    explanation_max_words: 18
+    closing_hold: 3.0
+    fade_seconds: 0.35
+
+  animation:
+    background: "gradient"
+    question: "fade_up"
+    options: "pop"
+    transition: "crossfade"
+    countdown: false
+    correct_answer: "green_check"
+
+  sequence:
+    - "Show Fluent Path intro."
+    - "Display question 1."
+    - "Read question aloud."
+    - "Show options A, B and C."
+    - "Allow thinking time."
+    - "Reveal correct answer."
+    - "Explain briefly."
+    - "Move to next question."
+    - "Repeat until all questions are completed."
+    - "Show final score prompt."
+    - "Display Fluent Path closing screen."
+
+  closing:
+    text: "Practice English Every Day!"
+    subtext: "Follow Fluent Path for more challenges."
+
+  production:
+    visual: "worksheet_scroll"  # reference style; "cinematic" = old narrated reveal look
+    brand_mark: true
+    progress_bar: true
+    correct_answer: "green_check"
+    reveal_chime: true
+    voice_enhance: true
+    ken_burns: "alternating"
+    intro_card: true
+    score_card: true
+
+  # Scrolling-worksheet style (reels.production.visual: worksheet_scroll).
+  # Matches the "Overnight Quiz" reference: write-on intro, hold on each
+  # question, smooth scroll down the list, "Comment your score!" ending.
+  worksheet:
+    background: "simple"    # simple = clean light gradient; "textured" = abstract ribs
+    voice: true             # narrate title, each question + options, and the CTA
+    thinking_pause: 2.5     # quiet reading time after each spoken question
+    music_volume: 0.14      # generated music bed under the voice
+    write_on_seconds: 1.8   # minimum typewriter intro length
+    first_hold_seconds: 5.0 # (voice off) pause on the title + first question
+    hold_seconds: 6.5       # (voice off) reading time per question
+    scroll_seconds: 2.2     # smooth pan to the next question
+    end_hold_seconds: 4.5   # (voice off) final "Comment your score!" hold
+    text_stretch: 1.42      # reference text is vertically stretched
+    music: "generated"      # royalty-free stdlib loop; or a path to your MP3
+
+# ============================================================
+# VOICE & PRONUNCIATION
+# ============================================================
+
+voice:
+  enabled: true
+  language: "English"
+  pronunciation: "clear and natural"
+  pace: "medium"
+  tone: "friendly teacher"
+  avoid:
+    - "Robotic delivery"
+    - "Very fast speech"
+    - "Unnatural pauses"
+    - "Incorrect pronunciation"
+
+# ============================================================
+# POSTING AUTOMATION
+# ============================================================
+
+posting:
+  enabled: true
+  timezone: "Asia/Karachi"
+
+  daily_post_time: "08:00"   # legacy single-slot commands (schedule-week)
+  post_times: ["08:00", "14:00", "20:00"]
+  max_posts_per_day: 3
+
+  post_types:
+    - "Facebook image quiz"
+    - "Facebook Reel"
+
+  publish_mode: "scheduled"
+
+  cleanup_after_publish: true
+
+  duplicate_protection:
+    enabled: true
+    check_previous_questions: true
+    history_days: 90
+
+# ============================================================
+# FACEBOOK ENGAGEMENT STRATEGY
+# ============================================================
+
+engagement:
+  enabled: true
+
+  priorities:
+    - "Meaningful comments"
+    - "Educational value"
+    - "Audience retention"
+    - "Shares from genuine interest"
+    - "Returning audience"
+
+  strategies:
+    - "Ask one clear question."
+    - "Encourage viewers to answer before checking."
+    - "Use a short quiz."
+    - "Make question 5 slightly more challenging."
+    - "Explain answers in simple English."
+    - "Encourage daily practice."
+    - "Respond naturally to relevant comments."
+
+  avoid:
+    - "Fake engagement"
+    - "Spam comments"
+    - "Repeated bait"
+    - "Misleading headlines"
+    - "Excessive emojis"
+
+# ============================================================
+# QUALITY CONTROL
+# ============================================================
+
+quality:
+  enabled: true
+  self_review: true
+  max_regenerations: 5
+
+  checks:
+    - "Check English grammar."
+    - "Verify the correct answer."
+    - "Verify every option."
+    - "Check difficulty balance."
+    - "Check for duplicate questions."
+    - "Check explanations."
+    - "Check visual readability."
+    - "Check spelling."
+    - "Check caption quality."
+    - "Check hashtag relevance."
+    - "Check branding consistency."
+
+  rejection_rules:
+    - "Reject ambiguous questions."
+    - "Reject incorrect answer keys."
+    - "Reject duplicate content."
+    - "Reject unreadable images."
+    - "Reject misleading hooks."
+    - "Reject irrelevant hashtags."
+
+# ============================================================
+# BRAND CONSISTENCY
+# ============================================================
+
+brand_consistency:
+  enabled: true
+
+  mandatory:
+    - "Fluent Path branding"
+    - "Blue and white primary palette"
+    - "Consistent fonts"
+    - "Professional quiz layout"
+    - "Readable mobile design"
+    - "Educational tone"
+    - "Original questions"
+
+  never_change_without_reason:
+    - "Brand name"
+    - "Primary blue color"
+    - "Watermark"
+    - "Educational identity"
+
+# ============================================================
+# TESTING & PERFORMANCE REVIEW
+# ============================================================
+
+testing:
+  enabled: true
+  review_period_days: 14
+
+  metrics:
+    - "Reach"
+    - "Comments"
+    - "Shares"
+    - "Reel watch time"
+    - "Average retention"
+    - "Followers gained"
+    - "Engagement rate"
+
+  improvement_rules:
+    - "Use successful topics again with original questions."
+    - "Improve hooks based on actual results."
+    - "Avoid repeating poorly performing formats too often."
+    - "Prioritize readable designs."
+    - "Test different quiz difficulty levels."
+
+# ============================================================
+# FINAL AUTOMATION GOAL
+# ============================================================
+
+final_goal:
+  description: >
+    Build a professional English-learning Facebook brand that publishes
+    original daily quizzes, clean educational graphics, engaging captions,
+    relevant hashtags and narrated quiz reels.
+
+  mission: >
+    Help people improve their English vocabulary, grammar, spelling
+    and confidence through short daily challenges.
+
+  brand_message: >
+    Learn English. Challenge Yourself. Speak with Confidence.
+
+  success:
+    - "Consistent quality"
+    - "Organic reach"
+    - "Meaningful engagement"
+    - "Audience growth"
+    - "Daily English learning"
+    - "Strong brand recognition"
+
+# ============================================================
+# END OF FLUENT PATH MASTER CONFIGURATION
+# ============================================================

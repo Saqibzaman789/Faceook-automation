@@ -6,9 +6,12 @@ keep working through sensible defaults.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import random
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,12 +25,41 @@ log = get_logger("content")
 
 # Fallback bounds (used when caption_rules.length_words is absent).
 IMAGE_PROMPT_WORDS = (28, 140)
-CAPTION_WORDS = (40, 240)
+# Loose absolute guard only: the real range comes from config.yaml (v3 can ask
+# for captions as short as 30 words, so don't reject them at the model layer).
+CAPTION_WORDS = (20, 400)
 OVERLAY_TEXT_MAX_WORDS = 10
 
 
 class ContentError(Exception):
     pass
+
+
+class QuizQuestion(BaseModel):
+    """One question of a v3 quiz post (``questions`` array in the JSON)."""
+
+    question_number: int | str | None = None
+    question: str
+    options: list[str] = Field(default_factory=list)
+    correct_answer: str = ""
+    correct_option: str = ""
+    explanation: str = ""
+    illustration_prompt: str = ""
+
+    @field_validator("question", "correct_answer", "correct_option", "explanation",
+                     "illustration_prompt", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        if isinstance(v, (int, float)):
+            return str(v)
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("options", mode="before")
+    @classmethod
+    def _normalise_options(cls, v):
+        if isinstance(v, str):
+            v = [v]
+        return [str(o).strip() for o in (v or []) if str(o).strip()]
 
 
 class PostContent(BaseModel):
@@ -48,6 +80,8 @@ class PostContent(BaseModel):
     # Text printed ON the image card, as ``LABEL: value`` lines. Optional so
     # older configs/providers keep working; main.py falls back to the caption.
     card_description: str = ""
+    # v3 quiz posts: structured questions (used to render the quiz card).
+    questions: list[QuizQuestion] = Field(default_factory=list)
 
     @field_validator("title", "hook", "alt_text", "topic", "overlay_text",
                      "practice_prompt", "series", "format", mode="before")
@@ -111,9 +145,20 @@ SCHEMA_HINT = """{
   "caption": "string, includes the hook as first line, ends with a CTA",
   "hashtags": ["#tag1", "#tag2"],
   "cta": "string",
-  "practice_prompt": "string, a short question or the quiz answer for the first comment",
+  "practice_prompt": "string, a short question or the answer key for the first comment",
   "alt_text": "string, max 125 chars, describes the image",
-  "card_description": "string, the text printed on the image as LABEL: value lines"
+  "card_description": "string, the text printed on the image as LABEL: value lines (empty for quiz posts)",
+  "questions": [
+    {
+      "question_number": 1,
+      "question": "string",
+      "options": ["option A", "option B", "option C"],
+      "correct_answer": "the exact text of the correct option",
+      "correct_option": "A",
+      "explanation": "one short line explaining the answer",
+      "illustration_prompt": "visual idea for this question"
+    }
+  ]
 }"""
 
 
@@ -157,10 +202,32 @@ EXAMPLE: <one natural example sentence>
 TIP: <one short practice tip>"""
 
 
+def _quiz_card_template(cfg: Config) -> str:
+    """Card layout for a v3 quiz: N questions with the configured options."""
+    n = cfg.quiz_questions_per_post()
+    labels = cfg.quiz_option_labels()
+    lines: list[str] = []
+    for number in range(1, n + 1):
+        lines.append(f"QUESTION {number}: <question {number}>")
+        for label in labels:
+            lines.append(f"{label}: <answer option {label}>")
+    if cfg.show_quiz_answers():
+        key = ", ".join(f"{i}-{'?'}" for i in range(1, n + 1))
+        lines.append(f"ANSWER: {key}")
+    return "\n".join(lines)
+
+
+def _is_quiz_cfg(cfg: Config | None, format_name: str | None) -> bool:
+    """True when ``cfg`` asks for the v3 structured quiz behaviour."""
+    return bool(cfg and getattr(cfg, "quiz", None) and cfg.is_quiz_format(format_name))
+
+
 def _card_template(format_name: str | None, cfg: Config | None = None) -> str:
     """Card layout for a format: site-specific templates win over built-ins."""
     if format_name and cfg and format_name in (cfg.card_templates or {}):
         return str(cfg.card_templates[format_name])
+    if _is_quiz_cfg(cfg, format_name):
+        return _quiz_card_template(cfg)
     if format_name and format_name in _CARD_TEMPLATES:
         return _CARD_TEMPLATES[format_name]
     return _CARD_FALLBACK
@@ -209,6 +276,7 @@ def build_system_prompt(
     recent_titles: list[str] | None = None,
     recent_captions: list[str] | None = None,
     angle: str = "",
+    recent_questions: list[str] | None = None,
 ) -> str:
     lines: list[str] = ["You are the social media content writer for a Facebook Page."]
     if cfg.page_name:
@@ -224,6 +292,30 @@ def build_system_prompt(
         lines.append(f"Tone: {cfg.tone}")
     avoid = ", ".join(cfg.avoid_topics) if cfg.avoid_topics else "nothing specific"
     lines.append(f"Avoid these topics: {avoid}")
+    if cfg.content_objectives:
+        lines.append("Content objectives: " + ", ".join(cfg.content_objectives))
+    goal = cfg.final_goal or {}
+    if goal.get("brand_message"):
+        lines.append(f"Brand message: {goal['brand_message']}")
+    if goal.get("mission"):
+        lines.append(f"Mission: {goal['mission']}")
+    originality = cfg.content_originality or {}
+    if originality.get("rule"):
+        lines.append(f"Originality rule: {originality['rule']}")
+    consistency = cfg.brand_consistency or {}
+    if consistency.get("mandatory"):
+        lines.append(
+            "Brand consistency (mandatory): " + ", ".join(str(x) for x in consistency["mandatory"])
+        )
+    engagement = cfg.engagement or {}
+    if engagement.get("strategies"):
+        lines.append(
+            "Engagement approach: " + ", ".join(str(x) for x in engagement["strategies"])
+        )
+    if engagement.get("avoid"):
+        lines.append(
+            "Never use these engagement tactics: " + ", ".join(str(x) for x in engagement["avoid"])
+        )
     lines.append("")
     lines.append(f"Produce ONE post for today. Pillar: {pillar}.")
     if series:
@@ -255,17 +347,45 @@ def build_system_prompt(
             "Recent captions (do NOT reuse their wording, examples or opening line): "
             + "; ".join(c[:80] for c in recent_captions[:8])
         )
+    if recent_questions:
+        lines.append(
+            "Recent quiz questions (do NOT repeat or paraphrase any of them): "
+            + "; ".join(q[:110] for q in recent_questions[:20])
+        )
     lines.append("")
-    lines.append(
-        "card_description = the text printed on the image card. Write it as "
-        "UPPERCASE LABEL lines in exactly this order (one line per label, no "
-        "markdown, no emojis, no hashtags, no CTA):"
-    )
-    lines.append(_card_template(format_name, cfg))
-    lines.append(
-        "Keep card_description short enough to read on a phone: max 60 words "
-        "in total, one idea per line. Never put the quiz answer on the card."
-    )
+    quiz_mode = _is_quiz_cfg(cfg, format_name)
+    if quiz_mode:
+        n = cfg.quiz_questions_per_post()
+        labels = cfg.quiz_option_labels()
+        lines.append(
+            f"QUIZ POST: return exactly {n} questions in the `questions` array. "
+            f"Each question must have exactly {len(labels)} options labelled "
+            f"{', '.join(labels)} (array order = label order), one clearly correct "
+            "answer, `correct_answer` copied exactly from the options, and "
+            "`correct_option` set to the matching label."
+        )
+        diff = (cfg.quiz or {}).get("difficulty_distribution") or {}
+        if diff:
+            lines.append(
+                "Difficulty mix: " + ", ".join(f"{k}={v}" for k, v in diff.items()) + "."
+            )
+        for rule in cfg.quiz_rules():
+            lines.append(f"- {rule}")
+        lines.append(
+            "Leave card_description EMPTY for quiz posts: the app renders the "
+            "questions, options and answer key from the `questions` array."
+        )
+    else:
+        lines.append(
+            "card_description = the text printed on the image card. Write it as "
+            "UPPERCASE LABEL lines in exactly this order (one line per label, no "
+            "markdown, no emojis, no hashtags, no CTA):"
+        )
+        lines.append(_card_template(format_name, cfg))
+        lines.append(
+            "Keep card_description short enough to read on a phone: max 60 words "
+            "in total, one idea per line. Never put the quiz answer on the card."
+        )
     lines.append("")
     lines.append("Return ONLY valid JSON matching this schema, no markdown fences, no extra text:")
     lines.append(SCHEMA_HINT)
@@ -277,6 +397,11 @@ def build_system_prompt(
         f"(subject, setting, lighting, mood, composition, style: {cfg.image_style}). "
         "It must NOT ask for any text/letters in the image."
     )
+    if isinstance(cfg.image_prompt, dict):
+        if cfg.image_prompt.get("layout"):
+            rules.append(f"- Preferred image layout: {str(cfg.image_prompt['layout']).strip()}")
+        if cfg.image_prompt.get("style"):
+            rules.append(f"- Preferred image style: {str(cfg.image_prompt['style']).strip()}")
     for r in cfg.image_rules or []:
         rules.append(f"- {r}")
     if cfg.hook_patterns:
@@ -298,16 +423,36 @@ def build_system_prompt(
         + (f". Style: {cfg.hashtag_style}" if cfg.hashtag_style else "")
     )
     rules.append("- hook is one punchy line; caption starts with the hook and ends with the CTA.")
-    rules.append(
-        "- card_description is printed on the image: use the exact UPPERCASE labels "
-        "shown above, one per line, short and concrete. It must NOT repeat the hook "
-        "or contain hashtags/CTA."
-    )
+    if quiz_mode:
+        rules.append(
+            "- For quiz posts, `questions` is the source of truth for the image. "
+            "Never repeat the answer key in the caption; keep the caption as a short "
+            "invitation to try the quiz."
+        )
+        rules.append(
+            "- practice_prompt should be the short answer key, e.g. "
+            "'Answers: 1-B, 2-A, ...' so the first comment can reveal it."
+        )
+    else:
+        rules.append(
+            "- card_description is printed on the image: use the exact UPPERCASE labels "
+            "shown above, one per line, short and concrete. It must NOT repeat the hook "
+            "or contain hashtags/CTA."
+        )
     rules.append("- overlay_text is a short scannable phrase (max 10 words) for the image.")
-    rules.append(
-        "- practice_prompt is a short question for the first comment "
-        "(for quiz format, put the correct answer here, not in the caption)."
-    )
+    if not quiz_mode:
+        rules.append(
+            "- practice_prompt is a short question for the first comment "
+            "(for quiz format, put the correct answer here, not in the caption)."
+        )
+    if cfg.cta_options:
+        rules.append(
+            "- CTA ideas (adapt one, do not copy all): " + " | ".join(cfg.cta_options)
+        )
+    if cfg.hashtag_suggestions:
+        rules.append(
+            "- Hashtag ideas for this page: " + " ".join(cfg.hashtag_suggestions)
+        )
     rules.append(
         "- TITLE RULE: the card title must be UNIQUE for this exact post and specific, "
         "professional and memorable. NEVER write generic titles like '3 Tips', "
@@ -351,7 +496,69 @@ def _extract_json(raw: str) -> dict:
     raise ContentError(f"Could not parse JSON from model output: {text[:200]}")
 
 
-def _validate(content: PostContent, cfg: Config) -> None:
+def _correct_label(question: QuizQuestion, labels: list[str]) -> str:
+    """Best-effort answer label (A/B/C) for a quiz question."""
+    option = str(question.correct_option or "").strip().upper()
+    if option in labels:
+        return option
+    if option.isdigit():
+        idx = int(option) - 1
+        if 0 <= idx < len(labels):
+            return labels[idx]
+    answer = str(question.correct_answer or "").strip().lower()
+    if answer:
+        for label, text in zip(labels, question.options):
+            if str(text).strip().lower() == answer:
+                return label
+        for label, text in zip(labels, question.options):
+            if answer and answer in str(text).strip().lower():
+                return label
+    return ""
+
+
+def _build_quiz_card(questions: list[QuizQuestion], cfg: Config) -> str:
+    """Render the structured quiz as ``LABEL: value`` lines for src/overlay.py."""
+    labels = cfg.quiz_option_labels()
+    limit = cfg.quiz_questions_per_post()
+    lines: list[str] = []
+    answers: list[str] = []
+    for number, question in enumerate(questions[:limit], start=1):
+        text = re.sub(r"^\s*(question\s*\d+)\s*[:\-–]\s*", "", question.question or "", flags=re.I)
+        lines.append(f"QUESTION {number}: {text.strip()}")
+        for label, option in zip(labels, question.options[: len(labels)]):
+            lines.append(f"{label}: {str(option).strip()}")
+        if cfg.show_quiz_answers():
+            label = _correct_label(question, labels)
+            if label:
+                answers.append(f"{number}-{label}")
+    if answers:
+        lines.append("ANSWER: " + ", ".join(answers))
+    return "\n".join(lines)
+
+
+def _quiz_answer_key(questions: list[QuizQuestion], cfg: Config) -> str:
+    """Build the first-comment answer key from the validated question data.
+
+    v4 asks for an answer key with short explanations. Deriving it locally keeps
+    the labels/explanations in sync with what is printed on the image.
+    """
+    labels = cfg.quiz_option_labels()
+    lines: list[str] = []
+    for number, question in enumerate(questions[: cfg.quiz_questions_per_post()], start=1):
+        label = _correct_label(question, labels)
+        answer = str(question.correct_answer or "").strip()
+        if not answer and label and label in labels:
+            idx = labels.index(label)
+            answer = str(question.options[idx]).strip() if idx < len(question.options) else ""
+        line = f"{number}. {label}. {answer}".rstrip()
+        explanation = str(question.explanation or "").strip()
+        if explanation:
+            line += f" — {explanation}"
+        lines.append(line)
+    return "Answers:\n" + "\n".join(lines)
+
+
+def _validate(content: PostContent, cfg: Config, format_name: str | None = None) -> None:
     """Config-aware checks that pydantic alone can't do."""
     lo, hi = cfg.caption_word_range()
     n = len(content.caption.split())
@@ -365,7 +572,22 @@ def _validate(content: PostContent, cfg: Config) -> None:
     if content.overlay_text and len(content.overlay_text.split()) > OVERLAY_TEXT_MAX_WORDS:
         raise ContentError("overlay_text must be <= 10 words")
 
-    if content.card_description and len(content.card_description.split()) > 120:
+    if _is_quiz_cfg(cfg, format_name):
+        needed = cfg.quiz_questions_per_post()
+        options_needed = cfg.quiz_options_per_question()
+        if len(content.questions) < needed:
+            raise ContentError(
+                f"questions must contain exactly {needed} items (got {len(content.questions)})"
+            )
+        for i, question in enumerate(content.questions[:needed], start=1):
+            if len(question.options) < options_needed:
+                raise ContentError(
+                    f"question {i} must have {options_needed} options "
+                    f"(got {len(question.options)})"
+                )
+            if not _correct_label(question, cfg.quiz_option_labels()):
+                raise ContentError(f"question {i} has no usable correct answer")
+    elif content.card_description and len(content.card_description.split()) > 120:
         raise ContentError("card_description must be <= 120 words")
 
     if not content.title.strip():
@@ -408,9 +630,141 @@ def _self_review(llm: LLMProvider, content: PostContent, cfg: Config) -> PostCon
     try:
         raw = llm.generate(system, json.dumps(content.model_dump(), ensure_ascii=False))
         fixed = PostContent(**_extract_json(raw))
+        if content.questions and not fixed.questions:
+            fixed = fixed.model_copy(update={"questions": content.questions})
         return fixed
     except Exception:
         return content
+
+
+def _quiz_randomization_seed(*parts: str) -> int:
+    """Stable seed so a stored post always renders in the same order."""
+    digest = hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()
+    return int(digest[:16], 16)
+
+
+def _apply_quiz_randomization(
+    questions: list[QuizQuestion], cfg: Config, *seed_parts: str
+) -> list[QuizQuestion]:
+    """Shuffle question/option order without ever losing the answer mapping."""
+    qcfg = cfg.quiz or {}
+    shuffle_q = bool(qcfg.get("randomize_questions"))
+    shuffle_o = bool(qcfg.get("randomize_options"))
+    if not questions or not (shuffle_q or shuffle_o):
+        return list(questions)
+
+    rng = random.Random(_quiz_randomization_seed(*seed_parts))
+    ordered = list(questions)
+    if shuffle_q:
+        rng.shuffle(ordered)
+    if not shuffle_o:
+        return ordered
+
+    labels = cfg.quiz_option_labels()
+    final: list[QuizQuestion] = []
+    for question in ordered:
+        options = [str(o).strip() for o in question.options[: len(labels)]]
+        if len(options) < 2:
+            final.append(question)
+            continue
+        new_options = list(options)
+        rng.shuffle(new_options)
+
+        answer = str(question.correct_answer or "").strip()
+        if not answer:
+            old_label = str(question.correct_option or "").strip().upper()
+            if old_label in labels and labels.index(old_label) < len(question.options):
+                answer = str(question.options[labels.index(old_label)]).strip()
+        position = -1
+        if answer:
+            position = next(
+                (i for i, option in enumerate(new_options) if option.lower() == answer.lower()),
+                -1,
+            )
+            if position < 0:
+                position = next(
+                    (i for i, option in enumerate(new_options) if answer.lower() in option.lower()),
+                    -1,
+                )
+        # Never emit a card whose answer label no longer matches its options.
+        if position < 0:
+            final.append(question)
+            continue
+
+        final.append(question.model_copy(update={
+            "options": new_options,
+            "correct_option": labels[position],
+            "correct_answer": answer or question.correct_answer,
+        }))
+    return final
+
+
+def _finalize_content(
+    content: PostContent,
+    cfg: Config,
+    pillar: str,
+    series: str,
+    format_name: str | None,
+) -> PostContent:
+    """Apply the site's actual pillar/format and build the quiz card text."""
+    update = {
+        "pillar": pillar,
+        "series": series,
+        "format": format_name or content.format or "",
+        "hashtags": _finalize_hashtags(content.hashtags, cfg),
+    }
+    if _is_quiz_cfg(cfg, format_name) and content.questions:
+        questions = _apply_quiz_randomization(
+            content.questions, cfg, content.topic, content.title
+        )
+        update["questions"] = questions
+        update["card_description"] = _build_quiz_card(questions, cfg)
+        fc = cfg.first_comment or {}
+        reveal = fc.get("reveal_answers", True) and (cfg.quiz or {}).get(
+            "reveal_answers_in_first_comment", True
+        )
+        if fc.get("enabled") and reveal and fc.get("content") == "practice_prompt":
+            update["practice_prompt"] = _quiz_answer_key(questions, cfg)
+    return content.model_copy(update=update)
+
+
+def _dedupe_settings(cfg: Config) -> tuple[int | None, int]:
+    """Return ``(history_days, row_limit)`` from posting.duplicate_protection."""
+    protection = (cfg.posting or {}).get("duplicate_protection") or {}
+    if not protection.get("enabled", True):
+        return None, 30
+    try:
+        days = max(1, int(protection.get("history_days", 30)))
+    except (TypeError, ValueError):
+        days = 30
+    # Up to 7 posts/day in v4 configs; leave headroom for every slot in range.
+    return days, max(30, days * 7 + 10)
+
+
+def _recent_questions(cfg: Config, limit: int = 20) -> list[str]:
+    """Question texts from recently saved drafts (quiz-level dedupe)."""
+    output = Path(getattr(cfg, "root", ROOT_FALLBACK)) / "output"
+    if not output.exists():
+        return []
+    files = sorted(
+        output.glob("*/post-*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+    )[: max(limit * 3, limit)]
+    texts: list[str] = []
+    for path in files:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for item in data.get("questions") or []:
+            question = str((item or {}).get("question") or "").strip()
+            if question and question not in texts:
+                texts.append(question)
+            if len(texts) >= limit:
+                return texts
+    return texts
+
+
+ROOT_FALLBACK = Path(__file__).resolve().parent.parent
 
 
 def generate_content(
@@ -426,12 +780,21 @@ def generate_content(
     series = cfg.series_for(pillar)
     structure = cfg.format_structure(format_name)
     angle = cfg.format_angle(format_name, day_index // 7)
-    recent = db.recent_topics(30)
-    recent_titles = db.recent_titles(20)
-    recent_captions = db.recent_captions(20)
+    history_days, history_limit = _dedupe_settings(cfg)
+    recent = db.recent_topics(history_limit, since_days=history_days)
+    recent_titles = db.recent_titles(history_limit, since_days=history_days)
+    recent_captions = db.recent_captions(history_limit, since_days=history_days)
+    protection = (cfg.posting or {}).get("duplicate_protection") or {}
+    questions = (
+        _recent_questions(cfg)
+        if protection.get("check_previous_questions", True) else []
+    )
+    # Reject a candidate that reuses an exact recent question, not just its topic.
+    recent_question_text = " ".join(questions).lower()
     system = build_system_prompt(
         cfg, recent, pillar, series, format_name, structure,
         recent_titles=recent_titles, recent_captions=recent_captions, angle=angle,
+        recent_questions=questions,
     )
     user = build_user_prompt(pillar, format_name)
 
@@ -443,7 +806,7 @@ def generate_content(
             raw = llm.generate(system, user)
             data = _extract_json(raw)
             content = PostContent(**data)
-            _validate(content, cfg)
+            _validate(content, cfg, format_name)
         except Exception as e:
             last_err = e
             continue
@@ -451,6 +814,13 @@ def generate_content(
         # keep a usable candidate even if the uniqueness checks fail, so we
         # never drop a scheduled slot just because the model was repetitive.
         fallback = content
+
+        if recent_question_text and any(
+            str(q.question or "").strip().lower() in recent_question_text
+            for q in content.questions
+        ):
+            last_err = ContentError("A quiz question matches a recent draft")
+            continue
 
         if is_duplicate(content.topic, recent):
             prev, score = most_similar(content.topic, recent)
@@ -478,15 +848,7 @@ def generate_content(
         if cfg.quality.get("self_review"):
             content = _self_review(llm, content, cfg)
 
-        hashtags = _finalize_hashtags(content.hashtags, cfg)
-        return content.model_copy(
-            update={
-                "pillar": pillar,
-                "series": series,
-                "format": format_name or content.format or "",
-                "hashtags": hashtags,
-            }
-        )
+        return _finalize_content(content, cfg, pillar, series, format_name)
 
     # All attempts were rejected only for being *similar* to recent posts.
     # Return the best valid candidate rather than failing the whole slot.
@@ -494,15 +856,7 @@ def generate_content(
         log.warning("Using fallback content after %s similar attempts: %s", attempts, last_err)
         if cfg.quality.get("self_review"):
             fallback = _self_review(llm, fallback, cfg)
-        hashtags = _finalize_hashtags(fallback.hashtags, cfg)
-        return fallback.model_copy(
-            update={
-                "pillar": pillar,
-                "series": series,
-                "format": format_name or fallback.format or "",
-                "hashtags": hashtags,
-            }
-        )
+        return _finalize_content(fallback, cfg, pillar, series, format_name)
 
     raise ContentError(f"Content generation failed after {attempts} attempts: {last_err}")
 

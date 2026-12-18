@@ -30,27 +30,38 @@ class _SecretFilter(logging.Filter):
 
 
 def get_logger(name: str = "fb-autopost") -> logging.Logger:
+    """Return a child logger of ``fb-autopost``.
+
+    All modules use this helper, so every record propagates to the single
+    configured parent. Older versions configured handlers on ``fb-autopost``
+    but callers asked for unrelated names (``main``, ``reels``, ``fb`` ...),
+    which silently dropped warnings such as a failed reel upload.
+    """
     global _configured
-    logger = logging.getLogger(name)
-    if _configured:
-        return logger
-
-    LOG_DIR.mkdir(exist_ok=True)
-    fmt = logging.Formatter(
-        "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-    stream = logging.StreamHandler(sys.stderr)
-    stream.setFormatter(fmt)
-
-    fileh = logging.FileHandler(LOG_DIR / "autopost.log", encoding="utf-8")
-    fileh.setFormatter(fmt)
-
     root = logging.getLogger("fb-autopost")
-    root.setLevel(logging.INFO)
-    root.addHandler(stream)
-    root.addHandler(fileh)
-    root.addFilter(_SecretFilter())
-    _configured = True
-    return logger
+    if not _configured:
+        LOG_DIR.mkdir(exist_ok=True)
+        fmt = logging.Formatter(
+            "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+
+        stream = logging.StreamHandler(sys.stderr)
+        stream.setFormatter(fmt)
+        stream.addFilter(_SecretFilter())
+
+        fileh = logging.FileHandler(LOG_DIR / "autopost.log", encoding="utf-8")
+        fileh.setFormatter(fmt)
+        fileh.addFilter(_SecretFilter())
+
+        root.setLevel(logging.INFO)
+        root.addHandler(stream)
+        root.addHandler(fileh)
+        # Handler filters above redact propagated records from child loggers;
+        # a filter on the parent logger itself would not see them.
+        root.propagate = False
+        _configured = True
+
+    if not name or name == "fb-autopost":
+        return root
+    return logging.getLogger(f"fb-autopost.{name}")

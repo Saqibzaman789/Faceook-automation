@@ -86,6 +86,50 @@ def test_run_publishes_when_not_dry_run(isolated_db, cfg, fake_providers, monkey
     assert db.list_posts()[0]["status"] == "published"
 
 
+def test_cleanup_removes_local_files_but_keeps_history(isolated_db, cfg):
+    out = cfg.root / "output" / "2026-11-20"
+    out.mkdir(parents=True)
+    img = out / "post.jpg"
+    img.write_bytes(b"image")
+    pid = db.insert_post(
+        post_date="2026-11-20", topic="cleanup test", pillar="test",
+        image_path=str(img),
+    )
+    js = out / f"post-{pid}.json"
+    js.write_text("{}")
+
+    removed = main_mod.cleanup_published_files(cfg, {"id": pid, "image_path": str(img)})
+
+    assert removed == 2
+    assert not img.exists() and not js.exists()
+    assert db.get_post(pid)["topic"] == "cleanup test"
+    assert db.get_post(pid)["image_path"] == ""
+
+
+def test_schedule_days_does_not_reconcile_reel_only_rows(
+    isolated_db, cfg, fake_providers, monkeypatch
+):
+    cfg.reels.enabled = True
+    cfg.reels.mode = "reel_only"
+    calls = {"scheduled_posts": 0, "reconcile": 0}
+
+    monkeypatch.setattr(main_mod, "load", lambda **k: cfg)
+    monkeypatch.setattr(
+        main_mod.FacebookClient, "scheduled_posts",
+        lambda self: calls.__setitem__("scheduled_posts", 1) or [],
+    )
+    monkeypatch.setattr(
+        db, "reconcile_scheduled",
+        lambda ids: calls.__setitem__("reconcile", 1) or 0,
+    )
+    monkeypatch.setattr(main_mod, "plan_slots", lambda *a, **k: [])
+
+    rc = main_mod.main(["schedule-days", "--days", "1"])
+
+    assert rc == main_mod.EXIT_OK
+    assert calls == {"scheduled_posts": 0, "reconcile": 0}
+
+
 def test_generate_command_saves_json(isolated_db, cfg, fake_providers, monkeypatch, capsys):
     monkeypatch.setattr(main_mod, "load", lambda **k: cfg)
     rc = main_mod.main(["generate"])

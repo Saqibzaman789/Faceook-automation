@@ -2,7 +2,8 @@
 
 Usage:
     1. developers.facebook.com/tools/explorer -> your app -> Get User Access Token
-       with pages_show_list, pages_read_engagement, pages_manage_posts
+       with pages_show_list, pages_read_engagement, pages_manage_posts,
+       pages_manage_engagement (first-comment answer key)
     2. python scripts/setup_token.py                 # main page (root .env)
        python scripts/setup_token.py --site page2    # sites/page2/.env
 

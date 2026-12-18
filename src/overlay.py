@@ -470,7 +470,11 @@ _EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
 
 
 def _clean_line(raw: str) -> str:
-    line = (raw or "").replace("**", "").replace("__", "").replace("`", "")
+    line = (raw or "")
+    # Strip markdown emphasis, but keep underscores used as fill-in blanks.
+    line = re.sub(r"\*\*(.+?)\*\*", r"\1", line)
+    line = re.sub(r"__(.+?)__", r"\1", line)
+    line = line.replace("`", "")
     line = _LEADING_JUNK.sub("", line).strip()
     return line
 
@@ -500,8 +504,13 @@ def _label_kind(label: str, fmt: str) -> str:
         return "chip"
     if key in {"question", "fill in the blank", "fill the blank"}:
         return "question"
-    if fmt == "quiz_fill_blank" and key in {"a", "b", "c", "d", "option a", "option b", "option c", "option d"}:
+    if (fmt and "quiz" in fmt.lower()) and key in {
+        "a", "b", "c", "d", "option a", "option b", "option c", "option d",
+        "answer a", "answer b", "answer c", "answer d",
+    }:
         return "option"
+    if key in {"answer", "answers", "answer key", "correct answer", "correct answers"}:
+        return "answer"
     if key in {"step", "steps"}:
         return "bullet"
     return "plain"
@@ -544,7 +553,33 @@ def _parse_blocks(text: str, fmt: str = "") -> list[_Block]:
     # The first unstructured line (usually the old hook) becomes the lead.
     if items and items[0].kind == "plain":
         items[0] = _Block(kind="lead", text=items[0].text)
+
+    # Multi-question quizzes read much better with the options on one line
+    # ("A. go    B. goes    C. going") than stacked one per row.
+    if sum(1 for b in items if b.kind == "question") >= 2:
+        items = _merge_inline_options(items)
     return items
+
+
+def _merge_inline_options(items: list[_Block]) -> list[_Block]:
+    out: list[_Block] = []
+    pending: list[_Block] = []
+
+    def flush() -> None:
+        if not pending:
+            return
+        text = "     ".join(f"{b.label}. {b.text}" if b.label else b.text for b in pending)
+        out.append(_Block(kind="options_line", text=text, label=""))
+        pending.clear()
+
+    for block in items:
+        if block.kind == "option":
+            pending.append(block)
+            continue
+        flush()
+        out.append(block)
+    flush()
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -627,6 +662,11 @@ def _prepare_blocks(
                                   min_size=int(27 * scale), index=FACE_DEMI)
             lh = int(_fsize(f, 30) * 1.30)
             p = _Prepared(kind, f, lines, lh, len(lines) * lh + gap, text=b.text)
+        elif kind == "options_line":
+            f, lines = _fit_block(b.text, int(35 * scale), font_path, draw, inner_w, 2,
+                                  min_size=int(21 * scale), index=FACE_MEDIUM)
+            lh = int(_fsize(f, 24) * 1.28)
+            p = _Prepared(kind, f, lines, lh, len(lines) * lh + gap, text=b.text)
         elif kind == "option":
             f, lines = _fit_block(b.text, int(37 * scale), font_path, draw,
                                   inner_w - int(110 * scale), 2,
@@ -635,6 +675,17 @@ def _prepare_blocks(
             box_h = max(int(66 * scale), len(lines) * lh + int(24 * scale))
             p = _Prepared(kind, f, lines, lh, box_h + int(12 * scale), text=b.text,
                           label=b.label, box_h=box_h)
+        elif kind == "answer":
+            lf = _load_font(max(16, int(22 * scale)), font_path, index=FACE_DEMI)
+            f, lines = _fit_block(b.text, int(32 * scale), font_path, draw,
+                                  inner_w - int(40 * scale), 2,
+                                  min_size=int(20 * scale), index=FACE_DEMI)
+            lh = int(_fsize(f, 22) * 1.30)
+            pad = int(16 * scale)
+            label_h = int(_fsize(lf, 18) * 1.6)
+            p = _Prepared(kind, f, lines, lh,
+                          label_h + len(lines) * lh + 2 * pad + gap,
+                          text=b.text, label=b.label or "ANSWER", label_font=lf)
         elif kind in {"wrong", "right"}:
             f, lines = _fit_block(b.text, int(37 * scale), font_path, draw,
                                   inner_w - int(120 * scale), 3,
@@ -667,13 +718,14 @@ def _total_height(prepared: list[_Prepared]) -> int:
 def _fit_blocks(blocks, inner_w, font_path, draw, avail):
     """Find the largest readable scale that fits, then trim overflow blocks."""
     prepared: list[_Prepared] = []
-    for step in range(0, 19):  # 1.00 -> 0.64
+    for step in range(0, 31):  # 1.00 -> 0.40
         scale = 1.0 - step * 0.02
         prepared = _prepare_blocks(blocks, inner_w, scale, font_path, draw)
         if _total_height(prepared) <= avail:
             return prepared
-    # Still too tall: drop the least important trailing blocks.
-    droppable = {"example", "plain", "bullet", "chip", "option"}
+    # Still too tall: drop the least important trailing blocks. Quiz questions,
+    # options and the answer key are never dropped -- they are the post.
+    droppable = {"example", "plain", "bullet", "chip"}
     while len(prepared) > 2 and _total_height(prepared) > avail:
         idx = next((i for i in range(len(prepared) - 1, -1, -1)
                     if prepared[i].kind in droppable), None)
@@ -760,6 +812,11 @@ def _draw_prepared(
                                    fill=(*accent, 255))
             draw.text((x0 + int(h * 0.42), y + (h - _fsize(p.font, 24)) // 2 - 2),
                       p.text, font=p.font, fill=(*primary, 255))
+        elif k == "options_line":
+            cy = y
+            for line in p.lines:
+                draw.text((x0, cy), line, font=p.font, fill=(*INK, 255))
+                cy += p.line_h
         elif k == "option":
             box = [x0, y, x1, y + p.box_h]
             draw.rounded_rectangle(box, radius=int(p.box_h * 0.28),
@@ -777,6 +834,20 @@ def _draw_prepared(
             for line in p.lines:
                 draw.text((tx, ty), line, font=p.font, fill=(*INK, 255))
                 ty += p.line_h
+        elif k == "answer":
+            h = p.height - p.gap
+            draw.rounded_rectangle([x0, y, x1, y + h], radius=int(h * 0.22),
+                                   fill=(*GREEN_BG, 255))
+            draw.rounded_rectangle([x0, y, x0 + max(5, int(inner_w * 0.007)), y + h],
+                                   radius=3, fill=(*GREEN, 255))
+            pad = int(h * 0.16)
+            _tracked_text(draw, (x0 + int(inner_w * 0.030), y + pad), p.label or "ANSWER",
+                          p.label_font, (*GREEN, 255), tracking=2)
+            cy = y + pad + int(_fsize(p.label_font, 18) * 1.35)
+            for line in p.lines:
+                draw.text((x0 + int(inner_w * 0.030), cy), line, font=p.font,
+                          fill=(*INK, 255))
+                cy += p.line_h
         elif k in {"wrong", "right"}:
             bg = (*RED_BG, 255) if k == "wrong" else (*GREEN_BG, 255)
             fg = RED if k == "wrong" else GREEN
@@ -811,6 +882,203 @@ def _draw_prepared(
 
 
 # --------------------------------------------------------------------------- #
+# Reel frames: one question at a time, with an answer-reveal state.
+# The exact reference look is config-driven (``reels.style``) so it can be
+# tuned without code changes once reference screenshots are supplied.
+# --------------------------------------------------------------------------- #
+def quiz_reel_frame(
+    out_path: Path | str,
+    cfg,
+    *,
+    question: dict | None = None,
+    reveal: bool = False,
+    cta: str = "",
+    closing: bool = False,
+    intro: bool = False,
+    score: bool = False,
+    position: int = 1,
+    total: int = 5,
+) -> Path:
+    """Render one 9:16 frame for the narrated reel.
+
+    ``question`` must be normalised by ``src.reels.parse_reel_questions``:
+    ``number``, ``question``, ``options`` [(label, text)], ``correct``,
+    ``correct_text`` and ``explanation``.
+
+    The cinematic artwork lives in :mod:`src.reel_visual`; this wrapper keeps
+    the historical import path stable for callers and tests.
+    """
+    from .reel_visual import render_reel_frame
+
+    return render_reel_frame(
+        out_path, cfg, question=question, reveal=reveal, cta=cta,
+        closing=closing, intro=intro, score=score, position=position, total=total,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Quiz worksheet card (reference style: white sheet, red option circles,
+# green hand-drawn checks, small 3D-style illustrations on the right).
+# --------------------------------------------------------------------------- #
+def _parse_quiz_sheet(description: str) -> tuple[list[dict], dict[int, str]]:
+    """Parse the numbered quiz card text into questions + an answer key."""
+    questions: list[dict] = []
+    answers: dict[int, str] = {}
+    current: dict | None = None
+    for raw in (description or "").splitlines():
+        line = raw.strip()
+        m = re.match(r"^QUESTION\s+(\d+)\s*[:\-–]\s*(.+)$", line, re.I)
+        if m:
+            current = {"n": int(m.group(1)), "question": m.group(2).strip(), "options": []}
+            questions.append(current)
+            continue
+        m = re.match(r"^([A-H])\s*[:\-–]\s*(.+)$", line)
+        if m and current is not None:
+            current["options"].append((m.group(1).upper(), m.group(2).strip()))
+            continue
+        m = re.match(r"^ANSWER\s*[:\-–]\s*(.+)$", line, re.I)
+        if m:
+            for num, label in re.findall(r"(\d+)\s*-\s*([A-H])", m.group(1), re.I):
+                answers[int(num)] = label.upper()
+    return questions, answers
+
+
+def _quiz_icon(draw, box, color, index: int) -> None:
+    """Small friendly 3D-ish icon inside the right-hand illustration tile."""
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    r = min(x1 - x0, y1 - y0) * 0.26
+    # soft shadow
+    draw.ellipse([cx - r + 4, cy - r + 8, cx + r + 4, cy + r + 8], fill=(0, 0, 0, 28))
+    shapes = [
+        lambda: draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*color, 255)),
+        lambda: draw.rounded_rectangle([cx - r, cy - r, cx + r, cy + r],
+                                       radius=int(r * 0.35), fill=(*color, 255)),
+        lambda: draw.polygon([(cx, cy - r), (cx + r, cy + r), (cx - r, cy + r)],
+                             fill=(*color, 255)),
+        lambda: draw.rounded_rectangle([cx - r, cy - r * 0.6, cx + r, cy + r * 0.6],
+                                       radius=int(r * 0.5), fill=(*color, 255)),
+        lambda: draw.ellipse([cx - r, cy - r * 0.75, cx + r, cy + r * 0.75],
+                             fill=(*color, 255)),
+    ]
+    shapes[index % len(shapes)]()
+    # glossy highlight -> cheap 3D feel
+    draw.ellipse([cx - r * 0.55, cy - r * 0.70, cx - r * 0.10, cy - r * 0.25],
+                 fill=(255, 255, 255, 90))
+
+
+def quiz_sheet_card(
+    out_path: Path | str,
+    cfg,
+    title: str = "",
+    description: str = "",
+    page_name: str | None = None,
+    tagline: str | None = None,
+    variant: str = "",
+    kicker: str = "",
+) -> Path:
+    """Render the reference-style white quiz worksheet with exact quiz text."""
+    W, H = getattr(cfg, "image_size", (1080, 1920))
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    brand = getattr(cfg, "brand_colors", []) or []
+    primary = _color(brand[0] if brand else "#1877E8", (24, 119, 232))
+    accent = _color(brand[2] if len(brand) > 2 else "#E5253B", (229, 37, 59))
+    green = _color(brand[3] if len(brand) > 3 else "#28C840", (40, 200, 64))
+    ink = _color(brand[5] if len(brand) > 5 else "#111111", (17, 17, 17))
+    muted = _color(brand[6] if len(brand) > 6 else "#777777", (119, 119, 119))
+    font = (getattr(cfg, "overlay", {}) or {}).get("font")
+    page_name = page_name if page_name is not None else getattr(cfg, "page_name", "")
+    questions, answers = _parse_quiz_sheet(description)
+
+    # ---- header ----
+    o = getattr(cfg, "overlay", {}) or {}
+    header_label = str(o.get("header_text") or "").strip().upper()
+    y = int(H * 0.045)
+    if header_label:
+        f_head = _load_font(max(16, int(W * 0.024)), font, index=FACE_DEMI)
+        draw.text((W / 2, y - int(H * 0.024)), header_label, font=f_head,
+                  fill=(*primary, 255), anchor="mm")
+    f_en = _load_font(max(34, int(W * 0.082)), font, index=FACE_HEAVY)
+    draw.text((W / 2, y + 3), "ENGLISH", font=f_en, fill=(*primary, 255), anchor="mm")
+    f_title = _load_font(max(24, int(W * 0.050)), font, index=FACE_HEAVY)
+    head = (title or kicker or "QUIZ").upper()
+    draw.text((W / 2, y + int(W * 0.085)), head, font=f_title, fill=(*ink, 255), anchor="mm")
+    underline_y = y + int(W * 0.140)
+    draw.rounded_rectangle([W * 0.34, underline_y, W * 0.66, underline_y + max(5, int(W * 0.007))],
+                           radius=4, fill=(*accent, 255))
+
+    # ---- question rows ----
+    top = int(H * 0.185)
+    bottom = int(H * 0.930)
+    row_h = (bottom - top) / max(1, len(questions) or 5)
+    left_x = int(W * 0.055)
+    left_w = int(W * 0.58)
+    icon_x0, icon_x1 = int(W * 0.68), int(W * 0.945)
+    icon_colors = [primary, (245, 158, 11), green, (139, 92, 246), accent]
+
+    for idx, q in enumerate(questions or []):
+        ry = top + idx * row_h
+        if idx:
+            draw.line([(left_x, ry - int(row_h * 0.04)), (W - left_x, ry - int(row_h * 0.04))],
+                      fill=(225, 228, 233, 255), width=max(1, int(W * 0.0015)))
+
+        fq = _load_font(max(20, int(W * 0.030)), font, index=FACE_DEMI)
+        q_lines = _wrap_text(q["question"], fq, draw, left_w, 2)
+        qy = ry + int(row_h * 0.02)
+        for line in q_lines:
+            draw.text((left_x, qy), line, font=fq, fill=(*ink, 255))
+            qy += int(_fsize(fq, 26) * 1.24)
+
+        labels = cfg.quiz_option_labels() if hasattr(cfg, "quiz_option_labels") else ["A", "B", "C"]
+        r = max(8, int(W * 0.016))
+        fopt = _load_font(max(16, int(W * 0.025)), font, index=FACE_MEDIUM)
+        oy = qy + int(row_h * 0.03)
+        for label, text in q["options"][: len(labels)]:
+            cx = left_x + r + 4
+            cy = oy + r
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*accent, 255))
+            draw.text((cx, cy), label, font=fopt, fill=(255, 255, 255, 255), anchor="mm")
+            tx = left_x + 2 * r + 16
+            draw.text((tx, oy), text, font=fopt, fill=(*ink, 255))
+            if answers.get(q["n"]) == label:
+                check_x = tx + int(draw.textlength(text, font=fopt)) + int(W * 0.020)
+                cy2 = oy + r
+                s = int(W * 0.014)
+                draw.line([(check_x - s, cy2), (check_x - int(s * 0.2), cy2 + int(s * 0.75)),
+                           (check_x + s, cy2 - int(s * 0.65))],
+                          fill=(*green, 255), width=max(4, int(W * 0.007)), joint="curve")
+            oy += int(row_h * 0.20)
+
+        # right-hand illustration tile
+        tile = [icon_x0, ry + int(row_h * 0.08), icon_x1, ry + int(row_h * 0.90)]
+        draw.rounded_rectangle([tile[0] + 5, tile[1] + 7, tile[2] + 5, tile[3] + 7],
+                               radius=int(W * 0.025), fill=(0, 0, 0, 22))
+        draw.rounded_rectangle(tile, radius=int(W * 0.025), fill=(247, 249, 252, 255))
+        _quiz_icon(draw, (tile[0] + int(W * 0.03), tile[1] + int(W * 0.03),
+                          tile[2] - int(W * 0.03), tile[3] - int(W * 0.03)),
+                   icon_colors[idx % len(icon_colors)], idx)
+
+    # ---- footer ----
+    fy = int(H * 0.950)
+    footer_brand = str(o.get("footer_brand") or page_name or "").strip()
+    footer_text = str(o.get("footer_text") or tagline or "").strip()
+    if footer_brand:
+        fw = _load_font(max(18, int(W * 0.026)), font, index=FACE_MEDIUM)
+        draw.text((W / 2, fy), footer_brand.upper(), font=fw, fill=(*muted, 255), anchor="mm")
+    if footer_text:
+        ft = _load_font(max(13, int(W * 0.017)), font, index=FACE_MEDIUM)
+        draw.text((W / 2, fy + int(W * 0.035)), footer_text, font=ft,
+                  fill=(*muted, 190), anchor="mm")
+
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, "JPEG", quality=94)
+    return out_path
+
+
+# --------------------------------------------------------------------------- #
 # Branded "lesson card"
 # --------------------------------------------------------------------------- #
 def lesson_card(
@@ -827,6 +1095,14 @@ def lesson_card(
     """Render a premium branded card: brand header, big title and a white
     content panel whose layout follows the post format."""
     W, H = getattr(cfg, "image_size", (1080, 1350))
+    quiz_mode = "quiz" in str(variant or "").lower()
+    sheet = (getattr(cfg, "overlay", {}) or {}).get("quiz_sheet", False)
+    sheet_questions, _ = _parse_quiz_sheet(description)
+    if quiz_mode and sheet and len(sheet_questions) >= 2:
+        return quiz_sheet_card(
+            out_path, cfg, title=title, description=description,
+            page_name=page_name, tagline=tagline, variant=variant, kicker=kicker,
+        )
     primary, _glow = brand_palette(cfg, variant)
     _, accent = brand_palette(cfg, "")
     font = (getattr(cfg, "overlay", {}) or {}).get("font")
@@ -878,9 +1154,15 @@ def lesson_card(
             prefix = kicker.strip().lower() + ":"
             if title.strip().lower().startswith(prefix):
                 title = title.strip()[len(prefix):].strip()
-        f_title, t_lines = _fit_block(title, int(W * 0.078), font, draw, inner, 3,
-                                      min_size=int(W * 0.048), index=FACE_HEAVY)
-        lh = int(_fsize(f_title, int(W * 0.078)) * 1.10)
+        f_title, t_lines = _fit_block(
+            title,
+            int(W * (0.062 if quiz_mode else 0.078)),
+            font, draw, inner,
+            2 if quiz_mode else 3,
+            min_size=int(W * (0.042 if quiz_mode else 0.048)),
+            index=FACE_HEAVY,
+        )
+        lh = int(_fsize(f_title, int(W * (0.062 if quiz_mode else 0.078))) * 1.10)
         for line in t_lines:
             draw.text((margin + 3, y + 3), line, font=f_title, fill=(0, 0, 0, 110))
             draw.text((margin, y), line, font=f_title, fill=(255, 255, 255, 255))
@@ -896,12 +1178,12 @@ def lesson_card(
         y += bar_h + int(H * 0.028)
 
     # ---- content card ----
-    footer_top = H - int(H * 0.125)
+    footer_top = H - int(H * (0.100 if quiz_mode else 0.125))
     card_top = y
-    card_bottom = footer_top - int(H * 0.028)
+    card_bottom = footer_top - int(H * (0.018 if quiz_mode else 0.028))
     radius = int(W * 0.038)
-    pad = int(W * 0.046)
-    content_pad_top = pad + int(W * 0.020)
+    pad = int(W * (0.032 if quiz_mode else 0.046))
+    content_pad_top = pad + int(W * (0.010 if quiz_mode else 0.020))
 
     # soft shadow under the panel
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -932,7 +1214,8 @@ def lesson_card(
     # never looks half-empty on short posts (quiz, phrase card, ...).
     extra_gap = 0
     if len(prepared) > 1 and total < avail:
-        extra_gap = min(int(W * 0.048), int((avail - total) / (len(prepared) - 1)))
+        max_gap = int(W * (0.018 if quiz_mode else 0.048))
+        extra_gap = min(max_gap, int((avail - total) / (len(prepared) - 1)))
         total += extra_gap * (len(prepared) - 1)
     start = card_top + content_pad_top
     if total < avail:

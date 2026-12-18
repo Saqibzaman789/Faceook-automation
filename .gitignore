@@ -24,3 +24,11 @@ manual_images/*
 # Assets (large / local-only)
 assets/fonts/*
 !assets/fonts/.gitkeep
+
+# Reference media / analysis artifacts (keep local only)
+reference/
+assets/quiz_sheet_bg.jpg
+assets/*.png
+assets/*.jpg
+assets/*.jpeg
+assets/*.webp

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -133,36 +133,50 @@ def get_post(post_id: int) -> dict | None:
     return _row_to_dict(row) if row else None
 
 
-def recent_topics(limit: int = 30) -> list[str]:
-    """Topics from the most recent posts, newest first (used to avoid repeats)."""
+def _recent_where(since_days: int | None, extra: str = "") -> tuple[str, tuple]:
+    """Build the WHERE clause for the duplicate-protection history window."""
+    parts = [extra] if extra else []
+    params: tuple = ()
+    if since_days and since_days > 0:
+        cutoff = (datetime.now() - timedelta(days=int(since_days))).date().isoformat()
+        parts.append("post_date >= ?")
+        params = (cutoff,)
+    return (" WHERE " + " AND ".join(parts) if parts else ""), params
+
+
+def recent_topics(limit: int = 30, since_days: int | None = None) -> list[str]:
+    """Topics from recent posts, newest first (used to avoid repeats)."""
     init_db()
+    where, params = _recent_where(since_days)
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT topic FROM posts ORDER BY id DESC LIMIT ?", (limit,)
+            f"SELECT topic FROM posts{where} ORDER BY id DESC LIMIT ?", (*params, limit)
         ).fetchall()
     return [r["topic"] for r in rows if r["topic"]]
 
 
-def recent_titles(limit: int = 30) -> list[str]:
+def recent_titles(limit: int = 30, since_days: int | None = None) -> list[str]:
     """Card titles from recent posts (used to keep every title unique)."""
     init_db()
+    where, params = _recent_where(
+        since_days, "title IS NOT NULL AND title != ''"
+    )
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT title FROM posts WHERE title IS NOT NULL AND title != '' "
-            "ORDER BY id DESC LIMIT ?",
-            (limit,),
+            f"SELECT title FROM posts{where} ORDER BY id DESC LIMIT ?", (*params, limit)
         ).fetchall()
     return [r["title"] for r in rows]
 
 
-def recent_captions(limit: int = 30) -> list[str]:
+def recent_captions(limit: int = 30, since_days: int | None = None) -> list[str]:
     """Captions from recent posts (used to keep every caption fresh)."""
     init_db()
+    where, params = _recent_where(
+        since_days, "caption IS NOT NULL AND caption != ''"
+    )
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT caption FROM posts WHERE caption IS NOT NULL AND caption != '' "
-            "ORDER BY id DESC LIMIT ?",
-            (limit,),
+            f"SELECT caption FROM posts{where} ORDER BY id DESC LIMIT ?", (*params, limit)
         ).fetchall()
     return [r["caption"] for r in rows]
 

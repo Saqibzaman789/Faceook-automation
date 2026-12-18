@@ -193,6 +193,83 @@ class FacebookClient:
                 f"{self.graph}/{self.fb.page_id}/photos", data=data, files=files
             )
 
+    def publish_reel(
+        self,
+        video_path: Path | str,
+        description: str | None = None,
+        title: str | None = None,
+        schedule_ts: int | None = None,
+        is_ai_generated: bool = True,
+    ) -> dict:
+        """Publish (or schedule) a 9:16 MP4 as a Page Reel.
+
+        Three phases: initialise on graph.facebook.com, transfer the bytes to
+        rupload.facebook.com with an OAuth header, then finish/publish on Graph.
+        See https://developers.facebook.com/docs/video-api/guides/reels-publishing
+        """
+        video_path = Path(video_path)
+        if not video_path.is_file():
+            raise FileNotFoundError(f"Reel video not found: {video_path}")
+        token = self.fb.page_token or ""
+
+        start = self._post(
+            f"{self.graph}/{self.fb.page_id}/video_reels",
+            data={"upload_phase": "start", "access_token": token},
+        )
+        video_id = start.get("video_id")
+        if not video_id:
+            raise FacebookError("Reel upload start did not return a video_id")
+
+        upload_url = start.get("upload_url") or (
+            f"https://rupload.facebook.com/video-upload/{self.fb.graph_version}/{video_id}"
+        )
+        if "/video-upload/v" not in upload_url:
+            upload_url = upload_url.replace(
+                "/video-upload/", f"/video-upload/{self.fb.graph_version}/"
+            )
+
+        file_size = video_path.stat().st_size
+        headers = {
+            "Authorization": f"OAuth {token}",
+            "offset": "0",
+            "file_size": str(file_size),
+            "Content-Type": "application/octet-stream",
+        }
+        with open(video_path, "rb") as fh:
+            resp = self.session.post(upload_url, headers=headers, data=fh, timeout=self.timeout)
+        if not resp.ok:
+            raise FacebookError(f"Reel transfer failed: HTTP {resp.status_code} {resp.text[:200]}")
+        try:
+            transfer = resp.json()
+        except ValueError:
+            transfer = {}
+        if transfer and transfer.get("success") is False:
+            raise FacebookError(f"Reel transfer rejected: {str(transfer)[:200]}")
+
+        data: dict[str, str] = {
+            "upload_phase": "finish",
+            "video_id": str(video_id),
+            "video_state": "SCHEDULED" if schedule_ts else "PUBLISHED",
+            "access_token": token,
+            "is_ai_generated": "true" if is_ai_generated else "false",
+        }
+        if description:
+            data["description"] = description
+        if title:
+            data["title"] = title
+        if schedule_ts:
+            now = int(time.time())
+            if not (now + SCHEDULE_MIN_SECONDS <= schedule_ts <= now + 29 * 86400):
+                raise ValueError("Reel schedule time must be 10 minutes to 29 days ahead")
+            data["scheduled_publish_time"] = str(schedule_ts)
+
+        result = self._post(f"{self.graph}/{self.fb.page_id}/video_reels", data=data)
+        return {
+            "video_id": str(video_id),
+            "post_id": str(video_id),
+            "success": bool(result.get("success", True)),
+        }
+
     def add_first_comment(self, post_id: str, text: str) -> dict:
         return self._post(
             f"{self.graph}/{post_id}/comments",

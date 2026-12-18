@@ -4,6 +4,7 @@ Commands:
     check-token     Validate the Page token and print scopes/expiry
     generate        Generate content + image, save as a draft (no posting)
     publish --id N  Publish a saved draft now
+    reel --id N     Build (and publish) a narrated 9:16 reel from a draft
     run             generate -> (approval) -> publish now
     schedule-week   Generate 7 posts and schedule each on Facebook
     list            Show the last 20 posts and their status
@@ -19,7 +20,7 @@ import re
 import sys
 import time
 import traceback
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,7 @@ from src.facebook import FacebookClient, FacebookError
 from src.images import ImageError
 from src.llm.base import LLMError
 from src.logger import get_logger
+from src.reels import build_reel, load_record
 
 log = get_logger("main")
 
@@ -70,7 +72,7 @@ def slot_ts(hhmm: str, tz: str, day: date) -> int | None:
     """
     h, m = map(int, hhmm.split(":"))
     tzinfo = ZoneInfo(tz)
-    t = datetime.combine(day, time(h, m), tzinfo=tzinfo)
+    t = datetime.combine(day, dt_time(h, m), tzinfo=tzinfo)
     if t <= datetime.now(tzinfo) + timedelta(minutes=15):
         return None
     return int(t.timestamp())
@@ -165,15 +167,22 @@ def generate_draft(cfg: Config, day_index: int, post_date: str, out_dir: Path, s
         image_path = out_dir / f"post-{n}.jpg"
         n += 1
     description = _card_text(content)
+    is_quiz = cfg.is_quiz_format(content.format)
+    card_title = (content.series or content.title) if is_quiz else content.title
+    card_kicker = (
+        str(content.format or "").replace("_", " ").title()
+        if is_quiz
+        else (content.series or content.format or "")
+    )
     lesson_card(
         image_path,
         cfg,
-        title=content.title,
+        title=card_title,
         description=description,
         page_name=cfg.page_name,
         tagline=cfg.tagline,
         variant=content.format or "",
-        kicker=content.series or content.format or "",
+        kicker=card_kicker,
     )
 
     # Short caption: the lesson already lives in the image.
@@ -210,6 +219,9 @@ def generate_draft(cfg: Config, day_index: int, post_date: str, out_dir: Path, s
         "hook": content.hook,
         "caption": caption_short,
         "card_description": description,
+        # Structured quiz data is the single source of truth for the reel's
+        # per-question reveal (correct label + text + explanation).
+        "questions": [q.model_dump() for q in (content.questions or [])],
         "hashtags": content.hashtags,
         "cta": content.cta,
         "practice_prompt": content.practice_prompt,
@@ -281,6 +293,47 @@ def _publish_photo_safe(
     raise last  # pragma: no cover
 
 
+def reel_path_for(row: dict, image_path: str | Path) -> Path:
+    """Deterministic MP4 path next to the quiz image."""
+    return Path(image_path).with_name(f"reel-{row['id']}.mp4")
+
+
+def cleanup_published_files(cfg: Config, row: dict) -> int:
+    """Remove the local image/JSON once Facebook has the post.
+
+    The small SQLite row is kept (topic/title/history) so dedupe still works;
+    only the generated files, which are the actual disk load, are deleted.
+    Files outside the site's ``output`` folder are never touched (e.g. manual
+    images supplied by the user).
+    """
+    image = row.get("image_path")
+    if not image:
+        return 0
+    output_root = (Path(cfg.root) / "output").resolve()
+    try:
+        path = Path(image).resolve()
+        path.relative_to(output_root)
+    except (ValueError, OSError):
+        return 0
+
+    removed = 0
+    for target in (path, path.parent / f"post-{row['id']}.json", reel_path_for(row, path)):
+        try:
+            if target.is_file():
+                target.unlink()
+                removed += 1
+        except OSError as e:
+            log.warning("Could not remove %s: %s", target, e)
+    try:
+        if path.parent.is_dir() and not any(path.parent.iterdir()):
+            path.parent.rmdir()
+    except OSError:
+        pass
+    # Keep the history row, but drop the now-dead path.
+    db.update_post(row["id"], image_path="")
+    return removed
+
+
 def publish_row(
     cfg: Config,
     row: dict,
@@ -293,13 +346,42 @@ def publish_row(
     if not image_path or not Path(image_path).exists():
         raise FacebookError(f"Image missing for post #{row['id']}: {image_path}")
 
-    result = _publish_photo_safe(
-        fb,
-        image_path,
-        row["caption"],
-        schedule_ts=schedule_ts,
-        test_unpublished=test_unpublished,
-    )
+    reels_cfg = getattr(cfg, "reels", None)
+    reels_on = bool(reels_cfg and reels_cfg.enabled)
+    reel_only = reels_on and str(getattr(reels_cfg, "mode", "both")).lower() == "reel_only"
+    reel_result: dict | None = None
+
+    if reel_only:
+        # Reel replaces the photo post; a failure here must not be swallowed.
+        reel = build_reel(image_path, load_record(row), cfg, reel_path_for(row, image_path))
+        reel_result = fb.publish_reel(
+            reel,
+            description=row["caption"],
+            title=row.get("topic"),
+            schedule_ts=schedule_ts,
+        )
+        result = reel_result
+    else:
+        result = _publish_photo_safe(
+            fb,
+            image_path,
+            row["caption"],
+            schedule_ts=schedule_ts,
+            test_unpublished=test_unpublished,
+        )
+        if reels_on and not test_unpublished:
+            # Photo is already live: a reel failure is non-fatal.
+            try:
+                reel = build_reel(image_path, load_record(row), cfg, reel_path_for(row, image_path))
+                reel_result = fb.publish_reel(
+                    reel,
+                    description=row["caption"],
+                    title=row.get("topic"),
+                    schedule_ts=schedule_ts,
+                )
+            except Exception as e:  # noqa: BLE001 - photo must stay published
+                log.warning("Reel failed for post #%s (photo posted fine): %s", row["id"], e)
+
     post_id = result.get("post_id") or result.get("id")
 
     first_comment = row.get("first_comment")
@@ -320,6 +402,12 @@ def publish_row(
     else:
         status = "published"
     db.update_post(row["id"], status=status, fb_post_id=str(post_id), scheduled_ts=schedule_ts)
+    if reel_result:
+        log.info("Reel for post #%s -> video_id=%s", row["id"], reel_result.get("video_id"))
+    if getattr(cfg, "cleanup_after_publish", True):
+        removed = cleanup_published_files(cfg, row)
+        if removed:
+            log.info("Cleaned up %s local file(s) for post #%s", removed, row["id"])
     return {"post_id": post_id, "status": status}
 
 
@@ -343,7 +431,10 @@ def cmd_check_token(args) -> int:
     print(f"app_id   : {data.get('app_id')}")
     print(f"expires  : {data.get('expires_at') or 'never (page token)'}")
     print(f"scopes   : {', '.join(scopes) if scopes else '(none)'}")
-    needed = {"pages_show_list", "pages_read_engagement", "pages_manage_posts"}
+    needed = {
+        "pages_show_list", "pages_read_engagement", "pages_manage_posts",
+        "pages_manage_engagement",  # first-comment answer key
+    }
     missing = needed - set(scopes)
     if missing:
         print(f"WARNING  : missing scopes: {', '.join(sorted(missing))}")
@@ -376,6 +467,43 @@ def cmd_publish(args) -> int:
         log.error("Publish failed: %s", e)
         return EXIT_TOKEN if e.is_token_error else EXIT_FB
     print(f"Published post #{args.id} -> fb_post_id={res['post_id']} ({res['status']})")
+    return EXIT_OK
+
+
+def cmd_reel(args) -> int:
+    """Build (and optionally publish) a narrated reel from an existing draft."""
+    cfg = _configure(args, require_token=not args.dry_run)
+    row = db.get_post(args.id)
+    if not row:
+        print(f"No post with id {args.id}")
+        return EXIT_GENERATION
+    image = row.get("image_path")
+    if not image or not Path(image).is_file():
+        print(f"Image missing for post #{args.id}; generate a fresh draft first.")
+        return EXIT_GENERATION
+    audio = args.audio or (getattr(getattr(cfg, "reels", None), "audio_path", "") or "")
+    if audio and not Path(audio).is_file():
+        print(f"Audio file not found: {audio}")
+        return EXIT_GENERATION
+
+    out = reel_path_for(row, image)
+    try:
+        build_reel(image, load_record(row), cfg, out, audio_override=audio or None)
+    except Exception as e:  # noqa: BLE001 - CLI reports any build failure
+        log.error("Reel build failed: %s", e)
+        return EXIT_GENERATION
+    print(f"Reel built: {out} ({out.stat().st_size} bytes)")
+
+    if args.dry_run:
+        return EXIT_OK
+    try:
+        res = FacebookClient(cfg).publish_reel(
+            out, description=row["caption"], title=row.get("topic")
+        )
+    except FacebookError as e:
+        log.error("Reel publish failed: %s", e)
+        return EXIT_TOKEN if e.is_token_error else EXIT_FB
+    print(f"Reel published for post #{args.id} -> video_id={res['video_id']}")
     return EXIT_OK
 
 
@@ -454,13 +582,23 @@ def cmd_schedule_days(args) -> int:
     times = cfg.posting_times()
     # Self-heal: drop DB rows for scheduled posts that no longer exist on FB
     # (e.g. deleted manually), so freed slots can be re-filled.
-    try:
-        live = [p["id"] for p in FacebookClient(cfg).scheduled_posts()]
-        cleared = db.reconcile_scheduled(live)
-        if cleared:
-            print(f"Reconciled {cleared} stale scheduled row(s).")
-    except FacebookError as e:
-        log.warning("Could not verify scheduled posts on Facebook: %s", e)
+    # scheduled_posts only lists photo posts. In reel_only mode the stored
+    # fb_post_id is a video id, so reconciling here would wrongly mark every
+    # scheduled reel as stale and duplicate it on the next run.
+    reels_cfg = getattr(cfg, "reels", None)
+    reel_only = bool(
+        reels_cfg
+        and reels_cfg.enabled
+        and str(getattr(reels_cfg, "mode", "both")).lower() == "reel_only"
+    )
+    if not reel_only:
+        try:
+            live = [p["id"] for p in FacebookClient(cfg).scheduled_posts()]
+            cleared = db.reconcile_scheduled(live)
+            if cleared:
+                print(f"Reconciled {cleared} stale scheduled row(s).")
+        except FacebookError as e:
+            log.warning("Could not verify scheduled posts on Facebook: %s", e)
     existing = db.scheduled_timestamps()
     failures = 0
     made = 0
@@ -638,6 +776,14 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument("--id", type=int, required=True)
     pub.add_argument("--test-unpublished", action="store_true")
 
+    reel = sub.add_parser(
+        "reel", parents=[site_opt],
+        help="Build (and publish) a narrated 9:16 reel from an existing draft",
+    )
+    reel.add_argument("--id", type=int, required=True)
+    reel.add_argument("--audio", default=None, help="local Islamic audio file (overrides config)")
+    reel.add_argument("--dry-run", action="store_true", help="build the MP4 but do not upload")
+
     run = sub.add_parser("run", parents=[site_opt], help="generate -> (approval) -> publish now")
     run.add_argument("--dry-run", action="store_true", help="generate but post nothing")
     run.add_argument("--test-unpublished", action="store_true", help="post as unpublished (admins only)")
@@ -669,6 +815,7 @@ def main(argv: list[str] | None = None) -> int:
         "check-token": cmd_check_token,
         "generate": cmd_generate,
         "publish": cmd_publish,
+        "reel": cmd_reel,
         "run": cmd_run,
         "schedule-week": cmd_schedule_week,
         "schedule-days": cmd_schedule_days,

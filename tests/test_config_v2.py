@@ -87,11 +87,20 @@ def test_overlay_color_and_opacity_parsing():
     assert _opacity("bad", 150) == 150
 
 
-def test_config_yaml_v2_loads_all_sections():
+def test_config_yaml_loads_all_sections():
     from src.config import load
 
     cfg = load()
     assert cfg.series and cfg.weekly_plan and cfg.formats
     assert cfg.overlay.get("text_field") == "overlay_text"
     assert isinstance(cfg.first_comment.get("enabled"), bool) and cfg.first_comment.get("content")
-    assert cfg.banned_phrases()
+    # Nested v3/v4 sections are normalised into the flat settings the app uses.
+    assert cfg.quiz.get("questions_per_post") == 5
+    assert cfg.quiz_option_labels() == ["A", "B", "C"]
+    assert cfg.post_times and cfg.max_posts_per_day >= len(cfg.post_times)
+    assert cfg.posting_times() == cfg.post_times[: cfg.max_posts_per_day]
+    assert cfg.image_size == (1080, 1920)
+    assert cfg.brand_colors[0].startswith("#")
+    assert cfg.hashtags_count > 0 and "#FluentPath" in cfg.fixed_hashtags
+    assert cfg.cta_options
+    assert cfg.caption_word_range() == (30, 80)
