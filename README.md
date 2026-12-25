@@ -4,6 +4,12 @@ A local Python tool that, every day, generates a fresh AI post (image + caption)
 for your Facebook Page and publishes it through the **official Meta Graph API**.
 No scraping, no password login, no browser automation.
 
+> **Desktop app (Windows `.exe` + macOS `.dmg`)** — dark professional GUI with
+> Facebook Page Connect (App ID + App Secret + Page Token), approval preview,
+> scheduling and AI voice-over Reels. See **[DESKTOP_APP.md](DESKTOP_APP.md)**.
+> Launch from source with `python desktop_app.py`, or build installers with
+> `python scripts/build_desktop.py`.
+
 ## What it does
 
 1. Picks a fresh topic (rotates through content pillars, never repeats).
@@ -151,6 +157,11 @@ has a token, so once step 2 is done that Page auto-posts too.
 
 ```
 main.py                 CLI entry
+desktop_app.py          Desktop GUI entry
+desktop/                Dark Tkinter desktop app (connect, approval, schedule, voice)
+desktop.spec            PyInstaller spec (Windows .exe / macOS .app)
+scripts/build_desktop.py Builds Windows installer + macOS .dmg
+installer/windows_setup.iss  Inno Setup installer script
 scripts/setup_token.py  Token exchange helper
 src/config.py           .env + config.yaml loader
 src/db.py               SQLite helpers

@@ -18,7 +18,9 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
+# Packaged desktop builds point FB_APP_ROOT at a writable user data folder;
+# running from source keeps the repository root as before.
+ROOT = Path(os.getenv("FB_APP_ROOT") or Path(__file__).resolve().parent.parent)
 ENV_PATH = ROOT / ".env"
 CONFIG_PATH = ROOT / "config.yaml"
 SITES_DIR = ROOT / "sites"

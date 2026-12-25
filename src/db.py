@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.getenv("FB_APP_ROOT") or Path(__file__).resolve().parent.parent)
 DB_PATH = ROOT / "data" / "posts.db"
 
 
@@ -179,6 +180,13 @@ def recent_captions(limit: int = 30, since_days: int | None = None) -> list[str]
             f"SELECT caption FROM posts{where} ORDER BY id DESC LIMIT ?", (*params, limit)
         ).fetchall()
     return [r["caption"] for r in rows]
+
+
+def delete_post(post_id: int) -> int:
+    """Delete one history row (does not delete anything on Facebook)."""
+    init_db()
+    with _connect() as conn:
+        return conn.execute("DELETE FROM posts WHERE id=?", (post_id,)).rowcount
 
 
 def list_posts(limit: int = 20) -> list[dict]:

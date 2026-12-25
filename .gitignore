@@ -11,6 +11,10 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
+# Desktop build artifacts
+build/
+dist/
+
 # Runtime data
 output/
 data/*.db

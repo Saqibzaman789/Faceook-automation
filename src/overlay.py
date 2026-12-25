@@ -11,6 +11,7 @@ rendered as clean paragraphs, so older posts keep working.
 """
 from __future__ import annotations
 
+import os
 import re
 import textwrap
 import zlib
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.getenv("FB_APP_ROOT") or Path(__file__).resolve().parent.parent)
 FONT_DIR = ROOT / "assets" / "fonts"
 
 # Common font locations to try when assets/fonts is empty.

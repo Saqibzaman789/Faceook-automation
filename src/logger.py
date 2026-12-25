@@ -5,10 +5,11 @@ Secrets are never logged directly; use ``src.config.mask`` if you must show one.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent
+_ROOT = Path(os.getenv("FB_APP_ROOT") or Path(__file__).resolve().parent.parent)
 LOG_DIR = _ROOT / "logs"
 _configured = False
 
